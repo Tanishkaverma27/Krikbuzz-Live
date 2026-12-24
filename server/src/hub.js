@@ -1,0 +1,44 @@
+import express from 'express'
+import {createServer} from 'node:http'
+import {WebSocketServer,WebSocket} from 'ws'
+import {deliver} from './score.js'
+
+function cursor(value='0') {
+  return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : -1
+}
+export function createHub({history,save}) {
+  const app = express()
+  const server = createServer(app)
+  const hub = new WebSocketServer({server,path:'/ws',maxPayload:4096})
+  app.get('/api/health',(_,res)=>res.json({status:'ok'}))
+  app.get('/api/matches',(_,res)=>res.json({matches:[{id:'demo',latest:history.at(-1)}]}))
+  app.get('/api/matches/demo/balls',(req,res)=>{
+    const since = cursor(req.query.since)
+    if (since<0) return res.sendStatus(400)
+    res.json({balls:history.slice(since)})
+  })
+  app.use(express.static('client/dist'))
+  hub.on('connection',(socket,req)=>{
+    socket.on('error',()=>socket.terminate())
+    const query = new URL(req.url,'http://localhost').searchParams
+    const since = cursor(query.get('since') ?? '0')
+    if (query.get('matchId')!=='demo'||since<0) return socket.close(1008,'Invalid subscription')
+    socket.after = since
+    for (let i=since;i<history.length;i++) socket.send(JSON.stringify(history[i]))
+  })
+  let busy=false
+  async function tick(outcome) {
+    if (busy) return
+    busy=true
+    try {
+      const ball=deliver(history.at(-1),outcome)
+      await save(ball)
+      history.push(ball)
+      const message=JSON.stringify(ball)
+      for (const socket of hub.clients) {
+        if (socket.readyState===WebSocket.OPEN && ball.seq>socket.after) socket.send(message)
+      }
+    } finally { busy=false }
+  }
+  return {server,tick}
+}

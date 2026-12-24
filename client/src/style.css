@@ -1,0 +1,4 @@
+@import "tailwindcss";
+body { background:#080d16; color:#f8fafc; font-variant-numeric:tabular-nums }
+h1 span {color:#c8ff45}
+.hero { background:radial-gradient(ellipse at 98% 0%,#365d83,transparent 60%),linear-gradient(150deg,#172744,#0a1322); border:1px solid #31435e }
