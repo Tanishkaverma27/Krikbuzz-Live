@@ -1,3 +1,4 @@
+import {reactionFor} from '../../shared/reactions.js'
 import {lines} from '../../shared/facts.js'
 import {randomUUID} from 'node:crypto'
 import {answer,commentary,players} from './match.js'
@@ -30,7 +31,6 @@ export async function moderate(model,text){
 }
 
 function moderationFailure(error){
-  if(error?.status===429) return 'AI provider rate or quota limit reached. Message not sent. Wait at least a minute before retrying.'
   if([401,403].includes(error?.status)) return 'AI provider denied access. Check the server API key and permissions.'
   if(error?.status===404) return 'AI model or endpoint not found. Check the server configuration.'
   if(error?.name==='TimeoutError') return 'Moderation timed out. Try again.'
@@ -58,7 +58,7 @@ export function social(app,store,broadcast,auth,model){
   const approved=new Map()
   let nextBackground=0, pauseUntil=0, quotaUntil=0
   const guarded=model && (async (...args)=>{
-    if(Date.now()<quotaUntil) throw Object.assign(Error('Quota cooldown'),{status:429})
+    if(Date.now()<quotaUntil) throw Object.assign(Error('Quota cooldown'),{status:429,cooldown:true})
     try{return await model(...args)}
     catch(e){
       if(e.status===429){
@@ -84,6 +84,8 @@ export function social(app,store,broadcast,auth,model){
     if(limited('chat:'+req.user.id,5)) return res.status(429).json({error:'Five messages per ten seconds. Try again shortly.'})
     const blocked=()=>res.status(422).json({error:'Keep the conversation respectful.'})
     if(/\b(idiot[s]?|moron[s]?|stupid|loser[s]?|fuck\w*|shit\w*|asshole[s]?|bitch\w*|kill yourself|go die|chutiya|madarchod)\b/i.test(text.normalize('NFKC'))) return blocked()
+    let reaction
+    let cooldown=false
     if(model && !(approved.get(text)>Date.now())){
       let verdict,failure
       for(let attempt=0;attempt<2;attempt++){
@@ -92,23 +94,32 @@ export function social(app,store,broadcast,auth,model){
         if(verdict || (failure?.status && failure.status<500)) break
       }
       if(verdict==='BLOCK') return blocked()
-      if(verdict!=='ALLOW'){
-        if(failure?.status===429) res.set('Retry-After',String(Math.max(1,Math.ceil((quotaUntil-Date.now())/1000))))
+      if(verdict==='ALLOW'){
+        if(approved.size>=500) approved.delete(approved.keys().next().value)
+        approved.set(text,Date.now()+600000)
+      }else if(failure?.status===429){
+        cooldown=Boolean(failure.cooldown)
+        reaction=reactionFor(text)
+        if(!reaction){
+          const retry=Math.max(1,Math.ceil((quotaUntil-Date.now())/1000))
+          const cause=cooldown?'Moderation is cooling down.':'AI provider returned HTTP 429 (rate or quota limit).'
+          res.set('Retry-After',String(retry))
+          return res.status(503).json({error:cause+' Message not sent. Try a quick reaction or retry in '+retry+'s.',retry,cooldown})
+        }
+      }else{
         const error=moderationFailure(failure)
         console.warn('Chat held:',error)
         return res.status(503).json({error})
       }
-      if(approved.size>=500) approved.delete(approved.keys().next().value)
-      approved.set(text,Date.now()+600000)
     }else if(!model && process.env.NODE_ENV==='production'){
       return res.status(503).json({error:'AI moderation is not configured.'})
     }
-    const message={id:randomUUID(),matchId:'demo',name:req.user.name,text,time:Date.now()}
+    const message={id:randomUUID(),matchId:'demo',name:req.user.name,text:reaction??text,time:Date.now(),...(reaction?{reaction:true}:{})}
     await insert('chat',message)
     chat.push(message)
     if(chat.length>50) chat.shift()
     broadcast({type:'chat',message})
-    res.json({message})
+    res.json({message,...(reaction?{cooldown}:{})})
   })
   app.post(path+'/ask',async(req,res)=>{
     const question=clean(req.body?.question)

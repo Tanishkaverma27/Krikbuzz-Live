@@ -99,11 +99,11 @@ test('chat retries a transient error and accepts only unambiguous decisions',asy
   assert.equal((await f.chat('unclear')).status,503)
   assert.equal(f.store.chat.length,1)
 })
-test('quota errors hold chat and do not retry',async t=>{
+test('quota errors hold free text and do not retry',async t=>{
   let calls=0
   const f=await fixture(t,async()=>{calls++;throw Object.assign(new Error(),{status:429})})
   await f.login()
-  const r=await f.chat('helo')
+  const r=await f.chat('Can we chase this total?')
   assert.equal(r.status,503)
   assert.match((await r.json()).error,/quota/)
   assert.equal(calls,1)
@@ -122,7 +122,7 @@ test('identical events reuse a verified commentary line',async t=>{
   assert.equal(calls,1)
 })
 
-test('after a quota error only exact, previously approved chat can be repeated',async t=>{
+test('previously approved free text still works after a quota error',async t=>{
   let calls=0
   const f=await fixture(t,async()=>{
     if(++calls===1) return 'ALLOW'
@@ -159,4 +159,31 @@ test('commentary budget reuses the outcome for a different batter without stale 
   await f.tick(6)
   assert.equal(await second,'Marsh · Six!')
   assert.equal(calls,1)
+})
+
+test('provider 429 allows only server presets during cooldown and preserves the fan rate limit',async t=>{
+  let calls=0
+  const f=await fixture(t,async()=>{calls++;throw Object.assign(new Error(),{status:429})})
+  await f.login()
+  const incoming=once(f.socket,'message')
+  const result=await (await f.chat('hii')).json()
+  assert.equal(result.cooldown,false)
+  assert.equal(result.message.text,'Hi!')
+  assert.equal(JSON.parse((await incoming)[0]).message.reaction,true)
+  const held=await f.chat('hii other text')
+  assert.equal(held.status,503)
+  assert.equal((await held.json()).cooldown,true)
+  assert.equal((await f.chat('hii idiot')).status,422)
+  assert.equal((await f.chat('Great shot!')).status,200)
+  assert.equal((await f.chat('hii\u200b')).status,503)
+  assert.equal((await f.chat('Hi!')).status,429)
+  assert.equal(calls,1)
+  assert.deepEqual((await openStore('',f.dir)).chat.map(m=>m.text),['Hi!','Great shot!'])
+})
+
+test('an explicit moderator block takes precedence over a greeting',async t=>{
+  const f=await fixture(t,async()=> 'BLOCK')
+  await f.login()
+  assert.equal((await f.chat('hii')).status,422)
+  assert.equal(f.store.chat.length,0)
 })
