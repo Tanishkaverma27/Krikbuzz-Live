@@ -12,7 +12,7 @@ export default function Arena({next,live,rows}){
   const [session,setSession]=useState(()=>JSON.parse(sessionStorage.getItem('fan')||'null'))
   const [signup,setSignup]=useState(false)
   const [busy,setBusy]=useState(false)
-  const [message,setMessage]=useState('')
+  const [message,setMessage]=useState(null)
   const [pick,setPick]=useState(null)
   const round=next && [next.game,next.innings,next.over].join('-')
   const locked=pick?.round===round
@@ -21,11 +21,11 @@ export default function Arena({next,live,rows}){
     setSession(s)
     setPick(null)
   }
-  async function run(task){
+  async function run(task,windowId){
     setBusy(true)
-    setMessage('')
+    setMessage(null)
     try{await task()}
-    catch(e){if(e.status===401) remember(null); setMessage(e.message)}
+    catch(e){if(e.status===401) remember(null); setMessage({text:e.message,windowId:e.status===401?null:windowId})}
     finally{setBusy(false)}
   }
   return <aside className="space-y-5">
@@ -39,7 +39,7 @@ export default function Arena({next,live,rows}){
           run(async()=>{
             await post('matches/demo/predictions',{...next,bucket},session.token)
             setPick({round,bucket})
-          })
+          },round)
         }}>
           <h2><Target/>Predict over {next.over}</h2>
           <p>Innings {next.innings} · How many runs?</p>
@@ -64,9 +64,9 @@ export default function Arena({next,live,rows}){
           <label>Password<input name="password" type="password" autoComplete={signup?'new-password':'current-password'} placeholder="At least 8 characters" minLength={8} required/></label>
           <button className="action" disabled={busy}>{signup?'Sign up':'Log in'}</button>
         </form>
-        <button disabled={busy} onClick={()=>{setSignup(!signup);setMessage('')}}>{signup?'Already registered? Log in':'New here? Create account'}</button>
+        <button disabled={busy} onClick={()=>{setSignup(!signup);setMessage(null)}}>{signup?'Already registered? Log in':'New here? Create account'}</button>
       </>}
-      {message&&<p className="mt-3" role="alert">{message}</p>}
+      {message&&(!message.windowId||message.windowId===round)&&<p className="mt-3" role="alert">{message.text}</p>}
     </section>
     <section className="panel">
       <h2><Trophy/>Live leaderboard</h2>

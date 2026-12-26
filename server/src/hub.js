@@ -15,7 +15,7 @@ export function createHub(store,model=provider()) {
   const server = createServer(app)
   const hub = new WebSocketServer({server,path:'/ws',maxPayload:4096})
   app.use(express.json({limit:'8kb'}))
-  const {auth,onBall}=installFans(app,store,tick,broadcast,()=>busy)
+  const {auth,onBall}=installFans(app,store,tick,broadcast,()=>writing)
   const room=social(app,store,broadcast,auth,model)
   function broadcast(event){
     const data=JSON.stringify(event)
@@ -39,14 +39,14 @@ export function createHub(store,model=provider()) {
     for (let i=since;i<history.length;i++) socket.send(JSON.stringify(history[i]))
     if(socket.updates) room.snapshot(socket)
   })
-  let busy=false
+  let writing=null
   async function tick(outcome) {
-    if (busy) return
-    busy=true
+    if (writing) return
     try {
       const ball=players(deliver(history.at(-1),outcome),history.at(-1))
       ball.commentary=describe(ball)
       ball.next=nextOver(ball)
+      writing=ball
       await save(ball)
       history.push(ball)
       const message=JSON.stringify(ball)
@@ -55,7 +55,7 @@ export function createHub(store,model=provider()) {
       }
       onBall(ball)
       if(model) void room.annotate(ball).catch(()=>console.warn("Commentary unavailable"))
-    } finally { busy=false }
+    } finally { writing=null }
   }
   return {server,tick}
 }

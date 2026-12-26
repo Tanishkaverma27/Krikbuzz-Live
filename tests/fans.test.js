@@ -46,3 +46,23 @@ test('fan roles, login, race protection, wide lock and live settlement',{timeout
   const admin=await (await post('auth/login',fan)).json()
   assert.equal((await post('matches/demo/simulate',{},admin.token)).status,200)
 })
+
+test('an in-flight write locks the over starting now but permits the next pick mid-over',async t=>{
+  let release
+  const {server,tick}=createHub({history:[],save:()=>new Promise(resolve=>{release=resolve})},null)
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>server.close())
+  const post=(path,body,token)=>fetch('http://127.0.0.1:'+server.address().port+'/api/'+path,{
+    method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},body:JSON.stringify(body)})
+  const {token}=await (await post('auth/signup',{name:'Tester',email:'testing@example.org',password:'sample12345'})).json()
+  const predict=over=>post('matches/demo/predictions',{innings:1,over,bucket:'6-10'},token)
+  const first=tick('Wd')
+  assert.equal((await predict(1)).status,409)
+  release()
+  await first
+  const second=tick(1)
+  assert.equal((await predict(2)).status,200)
+  release()
+  await second
+})

@@ -92,7 +92,10 @@ export function installFans(app,{history,users=[],picks=[],insert=async()=>{}},t
     if(!buckets.includes(bucket)||![1,2].includes(innings)||!Number.isInteger(over)||over<1||over>20)
       return fail(res,400,'Invalid prediction.')
     const next=nextOver(history.at(-1))
-    if(locked()||!next||next.innings!==innings||next.over!==over||(game!==undefined&&game!==next.game))
+    // A database write only closes voting if this delivery changes the window.
+    const writing=locked()
+    const closing=writing && next && (!writing.next || key(writing.next)!==key(next))
+    if(closing||!next||next.innings!==innings||next.over!==over||(game!==undefined&&game!==next.game))
       return fail(res,409,'Prediction window closed. Check the next over.')
     const id=key(next)+'/'+req.user.id
     if(pending.has(id)||picks.some(p=>p._id===id)) return fail(res,409,'Prediction already locked.')

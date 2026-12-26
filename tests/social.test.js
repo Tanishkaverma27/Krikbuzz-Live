@@ -83,3 +83,41 @@ test('batting reply follows strike changes without another model call',async t=>
   await f.tick('W')
   assert.match(matchFact(f.store.history,reply.intent),/Smith is on strike with Marsh/)
 })
+
+test('chat retries a transient error and accepts only unambiguous decisions',async t=>{
+  let calls=0
+  const f=await fixture(t,async()=>{
+    calls++
+    if(calls===1) throw Object.assign(new Error(),{status:503})
+    if(calls===2) return ' **Allow**. '
+    if(calls===3) return 'block.'
+    return 'ALLOW or BLOCK'
+  })
+  await f.login()
+  assert.equal((await f.chat('helo')).status,200)
+  assert.equal((await f.chat('taunt')).status,422)
+  assert.equal((await f.chat('unclear')).status,503)
+  assert.equal(f.store.chat.length,1)
+})
+test('quota errors hold chat and do not retry',async t=>{
+  let calls=0
+  const f=await fixture(t,async()=>{calls++;throw Object.assign(new Error(),{status:429})})
+  await f.login()
+  const r=await f.chat('helo')
+  assert.equal(r.status,503)
+  assert.match((await r.json()).error,/quota/)
+  assert.equal(calls,1)
+  assert.equal(f.store.chat.length,0)
+})
+test('identical events reuse a verified commentary line',async t=>{
+  let calls=0
+  const f=await fixture(t,async()=>{calls++;return 'Head · Six!'})
+  for(let i=0;i<2;i++){
+    const ready=new Promise(resolve=>f.socket.on('message',m=>{
+      if(JSON.parse(m).type==='commentary')resolve()
+    }))
+    await f.tick(6)
+    await ready
+  }
+  assert.equal(calls,1)
+})
