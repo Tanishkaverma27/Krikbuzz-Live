@@ -16,16 +16,22 @@ export function Voice({fill,disabled}){
     try{
       const r=recognizer.current=new Speech()
       r.lang='en-IN'
-      r.onresult=e=>{fill(e.results[0][0].transcript);say('Check your question, then press Ask.')}
-      r.onend=()=>set(false)
+      r.onresult=e=>{
+        const text=e.results[0]?.[0]?.transcript?.trim()
+        if(text){fill(text);say('Check your question, then press Ask.')}
+      }
+      r.onend=()=>{
+        set(false)
+        say(previous=>previous||'No speech detected. Try again or type your question.')
+      }
       r.onerror=()=>say('Could not hear you. Check microphone access or type your question.')
-      r.start()
+      say('')
       set(true)
-      say('Listening…')
+      r.start()
     }catch{set(false);say('Microphone unavailable. Type your question below.')}
   }
   return <div className="flex flex-wrap gap-2 items-center mb-3"><button type="button" className="prompt flex items-center gap-2" aria-pressed={listening} disabled={disabled} onClick={toggle}>
-    <Mic size={16}/>{listening?'Stop listening':'Ask by voice'}</button><p role="status">{notice}</p></div>
+    <Mic size={16}/>{listening?'Stop listening':'Ask by voice'}</button><p role="status">{notice||(listening?'Listening…':'')}</p></div>
 }
 
 export function Alerts({game,live}){

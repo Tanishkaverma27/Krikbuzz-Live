@@ -26,6 +26,29 @@ export function matchFact(history,intent){
   const b=latest
   let fact
   switch(intent){
+    case 'earlier':{
+      // A non-striker can appear at the crease without facing a delivery.
+      return [1,2].map(n=>{
+        const balls=match.filter(x=>x.innings===n).reverse()
+        if(!balls.length)return ''
+        const team=balls[0].team
+        const roster=names[team]
+        const entered=new Set(roster.slice(0,2))
+        for(const ball of balls){
+          entered.add(ball.batter)
+          if(!ball.ended) for(const i of ball.pair) entered.add(roster[i])
+        }
+        const {bat}=figures(balls)
+        const scores=new Map(bat.map(a=>[a.name,a.r]))
+        return (team==='AUS'?'Australia':'India')+' '+(n===1?'batted first':'batted second')+'. Batters so far — '+
+          Array.from(entered,name=>name+' ('+(scores.get(name)??0)+')').join(', ')+'.'
+      }).filter(Boolean).join(' ')
+    }
+    case 'firstBat':return (match.at(-1).team==='AUS'?'Australia':'India')+' batted first in this match.'
+    case 'previousOut':{
+      const out=innings.find(x=>x.outcome==='W')
+      return out?out.batter+' was the last batter out at '+out.team+' '+out.runs+'/'+out.wickets+'.':'No wickets have fallen this innings.'
+    }
     case 'batting':{
       const team=b.team==='AUS'?'Australia':'India'
       if(b.ended){
