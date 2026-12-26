@@ -121,7 +121,7 @@ function App(){
           </section>}
           {page==='Scorecard'?<Card key={b.game} feed={feed}/>:<>
             {(page==='Live'||page==='Predict')&&<Timeline feed={feed}/>}
-            {(page==='Fan chat'||page==='Ask AI')&&<Club key={page} initial={page==='Fan chat'?'chat':'ask'} chat={chat} configured={configured}/>}
+            {(page==='Fan chat'||page==='Ask AI')&&<Club feed={feed} live={status==='Live'} key={page} initial={page==='Fan chat'?'chat':'ask'} chat={chat} configured={configured}/>}
             <Commentary feed={feed}/>
           </>}
         </section>

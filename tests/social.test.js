@@ -71,3 +71,15 @@ test('match identity handles the original typo and both innings but refuses futu
   assert.match((await f.ask('Who is batting?')).answer,/India are batting.*1\/0/)
   assert.match((await f.ask('Who is playing tomorrow?')).answer,/only answer/)
 })
+
+test('batting reply follows strike changes without another model call',async t=>{
+  const {matchFact}=await import('../shared/facts.js')
+  const f=await fixture(t,null)
+  await f.tick(1)
+  const reply=await f.ask('Who is batting?')
+  assert.match(reply.answer,/Marsh is on strike with Head/)
+  await f.tick(1)
+  assert.match(matchFact(f.store.history,reply.intent),/2\/0 after 0.2 overs. Head is on strike with Marsh/)
+  await f.tick('W')
+  assert.match(matchFact(f.store.history,reply.intent),/Smith is on strike with Marsh/)
+})
