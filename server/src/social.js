@@ -1,5 +1,5 @@
 import {reactionFor} from '../../shared/reactions.js'
-import {lines} from '../../shared/facts.js'
+import {batchLines,recap} from './highlights.js'
 import {randomUUID} from 'node:crypto'
 import {answer,commentary,players} from './match.js'
 
@@ -25,19 +25,33 @@ export function social(app,store,broadcast,auth,model){
   for(let i=0;i<history.length;i++) history[i]=players(history[i],history[i-1])
   const path='/api/matches/demo'
   const rates=new Map()
-  // Save only verified outcome phrases. Always bind names from the current delivery.
-  const phrases=new Map()
-  function rememberLine(b,text){
-    for(const phrase of lines[b.outcome]||[]){
-      if(text===b.batter+' · '+phrase || text===b.team+' — '+phrase){
-        phrases.set(b.outcome,phrase)
-        return
-      }
-    }
+  let pending=[]
+  let first=true
+  async function publish(ball,text){
+    if(!text) return
+    Object.assign(ball,{commentary:text,ai:true})
+    broadcast({type:'commentary',seq:ball.seq,text,ai:true})
+    await insert('commentary',{_id:ball.seq,text,ai:true})
   }
-  for(const b of history) if(b.ai) rememberLine(b,b.commentary)
+  const background=(instruction,data)=>guarded(instruction,data,{background:true})
+  async function flush(batch){
+    if(batch.length===1){
+      const line=await commentary(batch[0],background)
+      if(line.ai) await publish(batch[0],line.text)
+      return
+    }
+    const texts=await batchLines(batch,background)
+    await Promise.all(batch.map((ball,i)=>publish(ball,texts[i])))
+  }
+  async function finish(ball){
+    const summary=await recap(history,!model||Date.now()<pauseUntil?null:background)
+    const item={...summary,game:ball.game,innings:ball.innings,seq:ball.seq}
+    ball.summary=item
+    broadcast({type:'summary',item})
+    await insert('summaries',{_id:ball.seq,item})
+  }
   const approved=new Map()
-  let nextBackground=0, pauseUntil=0, quotaUntil=0
+  let pauseUntil=0, quotaUntil=0
   const guarded=model && (async (...args)=>{
     if(Date.now()<quotaUntil) throw Object.assign(Error('Quota cooldown'),{status:429,cooldown:true})
     try{return await model(...args)}
@@ -110,19 +124,21 @@ export function social(app,store,broadcast,auth,model){
   })
   return {
     snapshot(socket){
-      socket.send(JSON.stringify({type:'snapshot',messages:chat.slice(-50),configured:Boolean(model),seq:history.length}))
+      const summaries=[]
+      for(let i=history.length-1;i>=0&&summaries.length<2;i--){
+        if(history[i].summary) summaries.unshift(history[i].summary)
+      }
+      socket.send(JSON.stringify({type:'snapshot',summaries,messages:chat.slice(-50),configured:Boolean(model),seq:history.length}))
     },
     async annotate(ball){
-      const saved=phrases.get(ball.outcome)
-      if(!saved){
-        if(Date.now()<Math.max(nextBackground,pauseUntil)) return
-        nextBackground=Date.now()+30000
-      }
-      const line=saved?{text:ball.batter+' · '+saved,ai:true}:await commentary(ball,guarded)
-      if(line.ai && !saved) rememberLine(ball,line.text)
-      Object.assign(ball,{commentary:line.text,ai:line.ai})
-      broadcast({type:'commentary',seq:ball.seq,...line})
-      if(line.ai) await insert('commentary',{_id:ball.seq,...line})
+      if(ball.ended) void finish(ball).catch(()=>console.warn('Summary unavailable'))
+      if(!model||Date.now()<pauseUntil){pending=[];return}
+      pending.push(ball)
+      if(!first&&!ball.ended&&pending.length<6) return
+      first=false
+      const batch=pending
+      pending=[]
+      await flush(batch)
     }
   }
 }

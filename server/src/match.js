@@ -14,7 +14,14 @@ export function players(ball,prev){
 
 const refusal='I can only answer from this simulated match. Try “Who is playing?”, “What is the score?” or “Who is the top scorer?”'
 const patterns={
-  batting:/^(?:who|which team|which batters|which batsmen)(?: is| are| s)? (?:batting|on strike|at the crease)(?: right now| now| currently)?$/,
+  lastOver:/^(?:how many )?runs(?: were)?(?: scored| made)?(?: in)?(?: the)? (?:last|previous) over$|^(?:last|previous) over(?: runs| total)?$/,
+  mostSixes:/^who (?:has )?(?:hit|scored|has) (?:the )?most (?:sixes|6s)(?: in this match)?$/,
+  mostWickets:/^(?:who|which bowler) (?:has )?(?:taken|took|has) (?:the )?most wickets(?: in this match)?$/,
+  partnership:/^(?:what (?:is|s) )?(?:the )?(?:current )?partnership(?: score)?$/,
+  balls:/^(?:how many )?(?:legal )?balls (?:are )?(?:left|remaining)(?: in this innings)?$/,
+  required:/^(?:what (?:is|s) )?(?:the )?(?:required run rate|asking rate|rrr)$/,
+
+  batting:/^(?:who|which team|which batters|which batsmen)(?: is| are| s)? (?:currently )?(?:batting|on strike|at the crease)(?: right now| now| currently)?$/,
   teams:/^(?:(?:which|what) (?:match|game)(?: (?:is|s))?(?: (?:happening|going on|being played|on|live|playing|running|this))?|(?:who|which teams?|what teams?)(?: is| are| s)? (?:playing|batting|bowling|fielding)(?: against (?:whom|who))?|(?:who|which teams?) (?:is|are) (?:in|playing in) (?:this|the) match|(?:tell me )?about (?:this|the) match|match details|teams)(?: right now| now| currently| today)?$/,
   top:/^(?:who (?:is |was |s )?(?:the )?)?(?:top (?:run )?scorer|highest (?:run )?scorer|leading run scorer|scored the most runs|has the most runs)(?: so far)?$/,
   score:/^(?:(?:what is|what s|show|tell me) )?(?:the )?(?:current |live |match )?score(?: now)?$/,

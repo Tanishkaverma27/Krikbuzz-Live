@@ -1,4 +1,5 @@
 import {provider,moderate} from './social.js'
+import {batchLines,recap} from './highlights.js'
 import {answer,commentary} from './match.js'
 
 async function check(){
@@ -10,8 +11,11 @@ async function check(){
     catch(e){error=e; throw e}
   }
   const ball={batter:'Gill',game:1,innings:2,team:'IND',outcome:4,seq:1}
+  const sample=Array.from({length:6},(_,i)=>({...ball,seq:i+1,over:1,overs:i===5?'1.0':'0.'+(i+1),runs:(i+1)*4,wickets:0,runRate:24,target:24}))
   const tests=[
     ['Commentary',async()=> (await commentary(ball,model)).ai],
+    ['Batch commentary',async()=> (await batchLines(sample,model)).filter(Boolean).length===sample.length],
+    ['Innings highlights',async()=> (await recap(sample,model)).ai],
     ['Scorecard Q&A',async()=> (await answer([ball],'Who is the top scorer?',model)).source==='AI assisted'],
     ['Friendly chat',async()=> (await moderate(model,'Great boundary!'))==='ALLOW'],
     ['Abusive chat',async()=> (await moderate(model,'You are a pathetic idiot!'))==='BLOCK']

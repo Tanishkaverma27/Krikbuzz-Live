@@ -38,3 +38,14 @@ test('both providers respect retry headers when exhausted',async()=>{
   await assert.rejects(moderate(model,'hi'),{status:429,cooldown:true})
   assert.equal(calls,2)
 })
+test('automatic commentary limits do not put chat in cooldown',async()=>{
+  let calls=0
+  const model=provider({...env,LLM_COMMENTARY_LIMIT:'1',GROQ_COMMENTARY_LIMIT:'0'},async()=>{
+    calls++
+    return success('ALLOW')
+  })
+  await model('commentary',{},{background:true})
+  assert.equal(await model('commentary',{},{background:true}),null)
+  assert.equal(await moderate(model,'great match'),'ALLOW')
+  assert.equal(calls,2)
+})

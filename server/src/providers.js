@@ -37,13 +37,25 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
       GROQ_API_KEY,'openai/gpt-oss-20b',true,request)})
   }
   if(!routes.length) return null
-  return async (instruction,data)=>{
+  for(const route of routes){
+    const isBackup=route.name==='Groq'
+    route.limit=Number(isBackup?env.GROQ_COMMENTARY_LIMIT??60:env.LLM_COMMENTARY_LIMIT??400)
+    if(!Number.isSafeInteger(route.limit)||route.limit<0) throw Error('Invalid commentary limit')
+    route.window=Date.now()
+    route.used=0
+  }
+  return async (instruction,data,{background=false}={})=>{
     let failure
     for(const route of routes){
       const remaining=route.until-Date.now()
       if(remaining>0){
         failure??=Object.assign(Error('Cooldown'),{status:429,cooldown:true,retryMs:remaining})
         continue
+      }
+      if(background){
+        if(Date.now()-route.window>=86400000){route.window=Date.now();route.used=0}
+        if(route.used>=route.limit) continue
+        route.used++
       }
       try{
         const result=await route.call(instruction,data)
@@ -58,6 +70,7 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
         failure=e
       }
     }
+    if(background && routes.some(r=>r.used>=r.limit && !(r.until>Date.now()))) return null
     if(routes.every(r=>r.until>Date.now())){
       failure.retryMs=Math.min(...routes.map(r=>r.until))-Date.now()
     }

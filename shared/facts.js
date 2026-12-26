@@ -1,3 +1,4 @@
+import {figures} from './stats.js'
 export const names={
   IND:['Gill','Sharma','Kohli','Iyer','Rahul','Pandya','Jadeja','Patel','Kuldeep','Bumrah','Siraj'],
   AUS:['Head','Marsh','Smith','Labuschagne','Maxwell','Carey','Green','Cummins','Starc','Zampa','Hazlewood']
@@ -42,6 +43,30 @@ export function matchFact(history,intent){
         (b.ended?' finished on ':' are batting against '+bowling+' at ')+b.runs+'/'+b.wickets+' after '+b.overs+' overs.'
       break
     }
+    case 'balls':fact=b.ended?'The innings has ended.':(120-b.legal)+' legal balls remaining this innings.';break
+    case 'required':fact=!b.target?'The target has not been set yet.':b.ended?'The chase has ended.':'India need '+((b.target-b.runs)*6/(120-b.legal)).toFixed(2)+' runs per over.';break
+    case 'partnership':{
+      if(b.ended) return 'The innings has ended.'
+      const wicket=innings.find(x=>x.outcome==='W')
+      const [a,c]=b.pair.map(i=>names[b.team][i])
+      return a+' and '+c+' have added '+(b.runs-(wicket?.runs??0))+' runs together including extras.'
+    }
+    case 'lastOver':{
+      const over=Math.floor(b.legal/6)
+      if(!over) return 'No completed over yet this innings.'
+      const runs=innings.filter(x=>x.over===over).reduce((sum,x)=>sum+deliveryRuns(x),0)
+      return 'Over '+over+' produced '+runs+' runs including extras.'
+    }
+    case 'mostSixes':case 'mostWickets':{
+      const {bat,bowl}=figures(match.slice().reverse())
+      const six=intent==='mostSixes'
+      const players=six?bat:bowl
+      const field=six?'s':'w'
+      const best=Math.max(...players.map(x=>x[field]))
+      if(!best) return six?'No sixes yet this match.':'No wickets yet this match.'
+      const leaders=players.filter(x=>x[field]===best).map(x=>x.name)
+      return (six?'Most sixes':'Most wickets')+' this match — '+leaders.join(' and ')+' ('+best+').'
+    }
     case 'top':{
       const totals=new Map()
       for(const ball of match){
@@ -62,3 +87,5 @@ export function matchFact(history,intent){
   }
   return fact
 }
+
+export function deliveryRuns(b){return typeof b.outcome==='number'?b.outcome:b.outcome==='W'?0:1}

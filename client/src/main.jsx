@@ -18,6 +18,7 @@ function App(){
   const [rows,setRows]=useState(null)
   const [chat,setChat]=useState([])
   const [configured,setConfigured]=useState(false)
+  const [summaries,setSummaries]=useState([])
   const [recap,setRecap]=useState('')
   useEffect(()=>{
     if(status==='Live'&&feed.length){
@@ -55,12 +56,17 @@ function App(){
         if(ws!==active) return
         const ball=JSON.parse(data)
         if(ball.type==='snapshot'){
+          setSummaries(ball.summaries||[])
           replaying=false
           setFeed(buffer.slice().reverse())
           setChat(ball.messages.slice().reverse())
           setConfigured(ball.configured)
           setStatus('Live')
-          if(missed) setRecap(missed+' missed deliveries · '+runs+' runs · '+wickets+' wickets')
+          if(missed) setRecap(missed+' missed '+(missed===1?'delivery':'deliveries')+' · '+runs+(runs===1?' run':' runs')+' · '+wickets+(wickets===1?' wicket':' wickets'))
+          return
+        }
+        if(ball.type==='summary'){
+          setSummaries(old=>[...old,ball.item].sort((a,b)=>a.seq-b.seq).slice(-2))
           return
         }
         if(ball.type==='chat'){
@@ -114,6 +120,12 @@ function App(){
         <section className="primary min-w-0">
           {recap&&<div className="recap"><Sparkles/><div><b>While you were away</b><p>{recap}</p></div>
             <button onClick={()=>setRecap('')}>Dismiss</button></div>}
+          {(page==='Live'||page==='Scorecard')&&summaries.slice().reverse().map((item,i)=>
+            <details key={item.seq} className="panel" open={i===0&&item.game===b.game}>
+              <summary className="cursor-pointer font-bold">{item.ai?'AI highlights':'Scorecard highlights'} · Demo {item.game} · Innings {item.innings}</summary>
+              <p className="my-2">{item.headline}</p>
+              <ul className="list-disc pl-5">{item.highlights.map(line=><li key={line}>{line}</li>)}</ul>
+            </details>)}
           {page==='Predict'&&<section className="panel">
             <h2>How to play</h2>
             <p>Pick the next over’s total, including extras. Your pick locks when you submit it. The first delivery closes voting, even on a wide or no-ball.</p>

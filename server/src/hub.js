@@ -55,7 +55,7 @@ export function createHub(store,model=provider()) {
         if (socket.readyState===WebSocket.OPEN && ball.seq>socket.after) socket.send(message)
       }
       onBall(ball)
-      if(model) void room.annotate(ball).catch(()=>console.warn("Commentary unavailable"))
+      void room.annotate(ball).catch(()=>console.warn("Commentary unavailable"))
     } finally { writing=null }
   }
   return {server,tick}

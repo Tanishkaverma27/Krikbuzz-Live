@@ -42,7 +42,7 @@ export default function Club({chat,configured,initial,feed,live}){
     <h2>{ask?'Ask the match':'Fan chat'}</h2>
     <p>{configured?'AI configured · Questions and chat use an external provider.':'Local mode · Scorecard answers and basic chat filter. AI is off.'}</p>
     {ask?<div className="my-4">
-      <div className="flex flex-wrap gap-2">{['Who is batting?','Who is playing?','Who is the top scorer?','Runs needed?','How many sixes?','Run rate?'].map(q=>
+      <div className="flex flex-wrap gap-2">{['Who is batting?','Who is playing?','Who is the top scorer?','Runs needed?','How many sixes?','Run rate?','Last over?','Current partnership?','Required run rate?'].map(q=>
         <button className="prompt" disabled={busy} key={q} onClick={()=>send(q)}>{q}</button>)}</div>
       <div aria-live="polite">{expired?<p className="mt-4">A new match has started. Ask again for this game.</p>:reply&&<div className="my-4 border-l-2 border-sky-400 pl-3 break-words">
         <p>{reply.question}</p><strong>{updated||reply.answer}</strong>

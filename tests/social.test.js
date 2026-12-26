@@ -109,17 +109,23 @@ test('quota errors hold free text and do not retry',async t=>{
   assert.equal(calls,1)
   assert.equal(f.store.chat.length,0)
 })
-test('identical events reuse a verified commentary line',async t=>{
-  let calls=0
-  const f=await fixture(t,async()=>{calls++;return 'Head · Six!'})
-  for(let i=0;i<2;i++){
-    const ready=new Promise(resolve=>f.socket.on('message',m=>{
-      if(JSON.parse(m).type==='commentary')resolve()
-    }))
-    await f.tick(6)
-    await ready
-  }
-  assert.equal(calls,1)
+test('each repeated outcome gets its own verified choice in a batch',{timeout:4000},async t=>{
+  const calls=[]
+  const f=await fixture(t,async(_,data)=>{
+    calls.push(data)
+    if(!data.deliveries) return 'Head · Six!'
+    return JSON.stringify(Object.fromEntries(data.deliveries.map((b,i)=>[b.seq,i%3])))
+  })
+  const ready=new Promise(resolve=>f.socket.on('message',m=>{
+    if(JSON.parse(m).seq===7&&JSON.parse(m).type==='commentary')resolve()
+  }))
+  for(const n of [6,6,6,1,6,6,6]) await f.tick(n)
+  await ready
+  assert.equal(calls.length,2)
+  assert.deepEqual(calls[1].deliveries.map(b=>b.seq),[2,3,4,5,6,7])
+  assert.ok(f.store.history.every(b=>b.ai))
+  assert.equal(f.store.history[2].commentary,'Head · Six runs!')
+  assert.equal(f.store.history[4].commentary,'Marsh · Six!')
 })
 
 test('previously approved free text still works after a quota error',async t=>{
@@ -142,23 +148,11 @@ test('previously approved free text still works after a quota error',async t=>{
   assert.equal(f.store.chat.length,2)
 })
 
-test('commentary budget reuses the outcome for a different batter without stale names',{timeout:5000},async t=>{
-  let calls=0
-  const f=await fixture(t,async()=>{calls++;return 'Head · Six!'})
-  function wait(seq){
-    return new Promise(resolve=>f.socket.on('message',m=>{
-      const evt=JSON.parse(m)
-      if(evt.type==='commentary'&&evt.seq===seq) resolve(evt.text)
-    }))
-  }
-  const first=wait(1)
-  await f.tick(6)
-  await first
-  await f.tick(1)
-  const second=wait(3)
-  await f.tick(6)
-  assert.equal(await second,'Marsh · Six!')
-  assert.equal(calls,1)
+test('invalid AI indices cannot insert a fabricated score or stale name',async t=>{
+  const {batchLines}=await import('../server/src/highlights.js')
+  const texts=await batchLines([{seq:1,batter:'Marsh',outcome:6},{seq:2,batter:'Head',outcome:4}],
+    async()=>JSON.stringify({1:'Someone scored 999',2:1}))
+  assert.deepEqual(texts,[undefined,'Head · A boundary for four!'])
 })
 
 test('provider 429 allows only server presets during cooldown and preserves the fan rate limit',async t=>{
@@ -186,4 +180,42 @@ test('an explicit moderator block takes precedence over a greeting',async t=>{
   await f.login()
   assert.equal((await f.chat('hii')).status,422)
   assert.equal(f.store.chat.length,0)
+})
+
+test('expanded answers handle boundaries, strike, extras, wickets and a chase',async t=>{
+  const f=await fixture(t,null)
+  for(const n of [6,4,'Wd',1,'W',2,0,4]) await f.tick(n)
+  const check=async(q,re)=>assert.match((await f.ask(q)).answer,re)
+  await check('Who is currently on strike?',/Head is on strike/)
+  await check('How many runs were scored in the last over?',/produced 14 runs/)
+  await check('Who has hit the most sixes?',/Head \(1\)/)
+  await check('Which bowler has taken the most wickets?',/Bumrah \(1\)/)
+  await check('What is the current partnership?',/added 6 runs/)
+  await check('How many balls are remaining?',/113 legal balls/)
+  await check('Required run rate?',/not been set/)
+  for(let i=0;i<9;i++) await f.tick('W')
+  await f.tick('Wd')
+  await check('What is the required run rate?',/0.90 runs per over/)
+  await check('Last over?',/No completed over/)
+  await check('Who will win tomorrow?',/only answer/)
+})
+
+test('innings summary ranks three distinct verified facts and survives restart',{timeout:5000},async t=>{
+  const f=await fixture(t,async(_,data)=>data.facts?'{"headline":1,"highlights":[3,2,0]}':'invalid')
+  const ready=new Promise(resolve=>f.socket.on('message',m=>{
+    const e=JSON.parse(m)
+    if(e.type==='summary')resolve(e.item)
+  }))
+  for(const x of [6,4,...Array(10).fill('W')]) await f.tick(x)
+  const item=await ready
+  assert.equal(item.ai,true)
+  assert.match(item.headline,/India need 11/)
+  assert.equal(item.highlights.length,3)
+  assert.match(item.highlights[0],/2/)
+  await new Promise(resolve=>setTimeout(resolve,40))
+  assert.deepEqual((await openStore('',f.dir)).history.at(-1).summary,item)
+  const {recap}=await import('../server/src/highlights.js')
+  const fallback=await recap(f.store.history,async()=>'{"headline":0,"highlights":[1,1,999]}')
+  assert.equal(fallback.ai,false)
+  assert.equal(fallback.highlights.length,3)
 })
