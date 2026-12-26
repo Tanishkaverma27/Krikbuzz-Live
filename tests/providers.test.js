@@ -49,3 +49,16 @@ test('automatic commentary limits do not put chat in cooldown',async()=>{
   assert.equal(await moderate(model,'great match'),'ALLOW')
   assert.equal(calls,2)
 })
+test('explicit Groq selection keeps the same endpoint and background cap',async()=>{
+  let calls=0
+  const model=provider({GROQ_API_KEY:'test',GROQ_MODEL:'openai/gpt-oss-120b',GROQ_COMMENTARY_LIMIT:'0'},async(url,opts)=>{
+    calls++
+    assert.equal(url,'https://api.groq.com/openai/v1/chat/completions')
+    assert.equal(JSON.parse(opts.body).model,'openai/gpt-oss-120b')
+    return success('ALLOW')
+  })
+  assert.equal(await model('commentary',{},{background:true}),null)
+  assert.equal(await moderate(model,'Great shot'),'ALLOW')
+  assert.equal(calls,1)
+  assert.throws(()=>provider({GROQ_API_KEY:'test',GROQ_MODEL:'wrong'}),/Unsupported/)
+})

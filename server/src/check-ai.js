@@ -26,6 +26,11 @@ async function check(){
     if(ok) console.log('PASS',label)
     else{
       process.exitCode=1
+      if(error?.status===429){
+        console.error('STOP Provider quota or rate limit reached. Remaining checks skipped.')
+        if(error.retryMs>0)console.error('Earliest suggested retry in seconds:',Math.ceil(error.retryMs/1000))
+        break
+      }
       const reason=error?.cooldown?'provider cooldown':error?.status?'HTTP '+error.status:error?.name||'unexpected response'
       console.error('FAIL',label,reason)
     }

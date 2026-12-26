@@ -33,12 +33,14 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
     routes.push({name:LLM_MODEL,call:client(LLM_URL,LLM_API_KEY,LLM_MODEL,false,request)})
   }
   if(GROQ_API_KEY){
-    routes.push({name:'Groq',call:client('https://api.groq.com/openai/v1/chat/completions',
-      GROQ_API_KEY,'openai/gpt-oss-20b',true,request)})
+    const model=env.GROQ_MODEL?.trim()||'openai/gpt-oss-20b'
+    if(!['openai/gpt-oss-20b','openai/gpt-oss-120b'].includes(model)) throw Error('Unsupported GROQ_MODEL')
+    routes.push({name:'Groq '+model,groq:true,call:client('https://api.groq.com/openai/v1/chat/completions',
+      GROQ_API_KEY,model,true,request)})
   }
   if(!routes.length) return null
   for(const route of routes){
-    const isBackup=route.name==='Groq'
+    const isBackup=route.groq
     route.limit=Number(isBackup?env.GROQ_COMMENTARY_LIMIT??60:env.LLM_COMMENTARY_LIMIT??400)
     if(!Number.isSafeInteger(route.limit)||route.limit<0) throw Error('Invalid commentary limit')
     route.window=Date.now()
