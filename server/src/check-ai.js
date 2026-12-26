@@ -1,3 +1,4 @@
+import {failureLabel} from './providers.js'
 import {provider,moderate} from './social.js'
 import {batchLines,recap} from './highlights.js'
 import {answer,commentary} from './match.js'
@@ -5,6 +6,7 @@ import {answer,commentary} from './match.js'
 async function check(){
   const onlyRouter=process.argv.includes('--openrouter')
   const {OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_FALLBACK_MODEL}=process.env
+  const quick=process.argv.includes('--quick')
   const env=onlyRouter?{OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_FALLBACK_MODEL}:process.env
   const call=provider(env,fetch,(name,status)=>console.log('  '+name+' · '+status))
   if(!call&&onlyRouter) throw Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL in .env.')
@@ -24,19 +26,19 @@ async function check(){
     ['Friendly chat',async()=> (await moderate(model,'Great boundary!'))==='ALLOW'],
     ['Abusive chat',async()=> (await moderate(model,'You are a pathetic idiot!'))==='BLOCK']
   ]
-  for(const [label,run] of tests){
+  for(const [label,run] of (quick?tests.slice(0,1):tests)){
     error=null
     const ok=await run().catch(()=>false)
     if(ok) console.log('PASS',label)
     else{
       process.exitCode=1
-      if(error?.status===429){
-        console.error('STOP Provider quota or rate limit reached. Remaining checks skipped.')
+      const reason=error?.cooldown?'provider cooldown':error?failureLabel(error):'unexpected response'
+      console.error('FAIL',label,reason)
+      if(error?.allCooling||error?.status===429){
+        if(!quick)console.error('STOP No provider ready. Remaining checks skipped.')
         if(error.retryMs>0)console.error('Earliest suggested retry in seconds:',Math.ceil(error.retryMs/1000))
         break
       }
-      const reason=error?.cooldown?'provider cooldown':error?.status?'HTTP '+error.status:error?.name||'unexpected response'
-      console.error('FAIL',label,reason)
     }
   }
 }

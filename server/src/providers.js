@@ -1,12 +1,14 @@
 // Keep credentials scoped to their own endpoint. Never log bodies or keys.
 function client(url,key,model,groq,request){
   if(new URL(url).protocol!=='https:') throw Error('LLM_URL must use HTTPS')
+  const liquid=model==='liquid/lfm-3-1.7b:free'
   return async (instruction,data)=>{
     const options=groq
       ? {max_completion_tokens:512,reasoning_effort:'low',include_reasoning:false}
+      : liquid?{max_tokens:2048}
       : {max_tokens:model.startsWith('gemini-')||model==='openrouter/free'||model.endsWith(':free')?512:80}
     const response=await request(url,{
-      method:'POST',signal:AbortSignal.timeout(4500),redirect:'error',
+      method:'POST',signal:AbortSignal.timeout(liquid?12000:4500),redirect:'error',
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
       body:JSON.stringify({model,...options,messages:[
         {role:'system',content:instruction},{role:'user',content:JSON.stringify(data)}
@@ -120,6 +122,7 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
     }
     if(background && routes.some(r=>r.meter.used>=r.limit && !(r.until>Date.now()))) return null
     if(routes.every(r=>r.until>Date.now())){
+      failure.allCooling=true
       failure.retryMs=Math.min(...routes.map(r=>r.until))-Date.now()
     }
     failure.diagnostic=attempts.join(' · ')

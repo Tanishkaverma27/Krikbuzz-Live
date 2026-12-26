@@ -158,3 +158,15 @@ test('OpenRouter fallback shares the background cap and preserves interactive ca
   assert.deepEqual(seen,['a:free','b:free'])
   for(const id of ['a:free','paid'])assert.throws(()=>provider({...pair,OPENROUTER_FALLBACK_MODEL:id}),/distinct/)
 })
+
+test('Gemma throttling and Liquid truncation preserve the final cause and earliest cooldown',async()=>{
+  const config={...pair,OPENROUTER_MODEL:'google/gemma-4-26b-a4b-it:free',OPENROUTER_FALLBACK_MODEL:'liquid/lfm-3-1.7b:free'}
+  const calls=[]
+  const model=provider(config,async(_,opts)=>{
+    calls.push(JSON.parse(opts.body).max_tokens)
+    if(calls.length===1)return Response.json({error:{message:'rate-limited upstream'}},{status:429})
+    return Response.json({choices:[{finish_reason:'length',message:{content:'ALLOW'}}]})
+  })
+  await assert.rejects(moderate(model,'test'),e=>e.code==='TRUNCATED'&&e.allCooling&&e.retryMs>0&&e.retryMs<=30000)
+  assert.deepEqual(calls,[512,2048])
+})
