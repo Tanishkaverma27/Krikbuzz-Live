@@ -219,3 +219,12 @@ test('innings summary ranks three distinct verified facts and survives restart',
   assert.equal(fallback.ai,false)
   assert.equal(fallback.highlights.length,3)
 })
+
+test('guest questions are limited separately from authenticated fan questions',async t=>{
+  const f=await fixture(t,null)
+  await f.tick(4)
+  for(let i=0;i<10;i++) assert.match((await f.ask('Score?')).answer,/4\/0/)
+  assert.match((await f.ask('Score?')).error,/Try again/)
+  await f.login()
+  assert.match((await f.ask('Score?')).answer,/4\/0/)
+})

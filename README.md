@@ -22,6 +22,11 @@ Live score demo with fan accounts, next-over predictions and live standings, cha
 
 Balls, users and predictions are persisted. Approved messages and model-selected commentary are persisted too. The demo repeats under the same ID. Game numbers separate prediction rounds and seq never resets. Wides and no-balls add runs without advancing the legal ball counter. This simulator models simple single-run extras only.
 
+## Fan accounts
+Use Log in or Sign up in the header from any tab. Guests can view scores, commentary, chat, standings and highlights, ask match questions and preview a prediction. Posting and locking picks require a fan account. Logging in never submits a prediction automatically. Select the avatar for My profile, My predictions or Log out.
+
+GET /api/matches/demo/me uses the bearer session to return only the signed-in fan's profile, stats and prediction history. Pending overs have null points and runs. Accuracy is exact hits divided by settled picks across all demo games. Rank follows the public leaderboard order. Guest questions are limited to 10 per 10 seconds per IP and signed-in questions to 15 per 10 seconds per account. Provider limits still apply.
+
 ## Contract and release checklist
 - [x] GET /api/health, GET /api/matches, GET /api/matches/demo/balls?since=0 and /ws?matchId=demo&since=0. Replay is exclusive of since. A single writer publishes into an ordered in-memory log. Subscription and replay execute synchronously so a live event cannot interleave.
 - [x] POST /api/auth/signup and /api/auth/login return opaque bearer tokens. Logout invalidates the token. Sessions expire after 24 hours or restart. Passwords are salted and hashed with scrypt. New signups always become fans. To provision an admin, the database operator must set role to admin on an existing user record while the server is stopped. Restart and sign in again. POST /api/matches/demo/simulate adds one delivery for admins.

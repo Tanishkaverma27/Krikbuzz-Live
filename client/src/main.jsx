@@ -8,6 +8,8 @@ import React,{useEffect,useState} from 'react'
 import {createRoot} from 'react-dom/client'
 import './style.css'
 
+import {AccountProvider} from './Account.jsx'
+
 function App(){
   const [page,setPage]=useState('Live')
   const [feed,setFeed]=useState(()=>{
@@ -112,7 +114,7 @@ function App(){
     }
   },[])
   const b=feed[0]
-  return <main>
+  return <AccountProvider rows={rows} live={status==='Live'}><main>
     <Header page={page} go={go}/>
     {!b ? <p className="p-8" role="status">{status} · Waiting for the first delivery…</p> : <>
       <Hero feed={feed} status={status}/>
@@ -140,7 +142,7 @@ function App(){
         <Arena rows={rows} live={status==='Live'} next={b.next}/>
       </div>
     </>}
-  </main>
+  </main></AccountProvider>
 }
 createRoot(document.getElementById('root')).render(<App/>)
 if('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(()=>{})

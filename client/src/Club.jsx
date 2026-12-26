@@ -1,9 +1,10 @@
 import {reactions} from '../../shared/reactions.js'
 import {matchFact} from '../../shared/facts.js'
 import React,{useState} from 'react'
-import {post} from './Arena.jsx'
+import {post,useAccount} from './Account.jsx'
 
 export default function Club({chat,configured,initial,feed,live}){
+  const {session,open,expire}=useAccount()
   const tab=initial
   const [question,setQuestion]=useState('')
   const [text,setText]=useState('')
@@ -22,11 +23,10 @@ export default function Club({chat,configured,initial,feed,live}){
     setError('')
     try{
       if(ask){
-        const data=await post('matches/demo/ask',{question:value})
+        const data=await post('matches/demo/ask',{question:value},session?.token)
         setReply({...data,question:value})
         setQuestion('')
       }else{
-        const session=JSON.parse(sessionStorage.getItem('fan')||'null')
         if(!session) throw Error('Log in to send a message.')
         const result=await post('matches/demo/chat',{text:value},session.token)
         if(result.message.reaction){
@@ -35,7 +35,7 @@ export default function Club({chat,configured,initial,feed,live}){
         }
         if(!quick) setText('')
       }
-    }catch(e){setError(e.message)}
+    }catch(e){if(e.status===401) expire(session?.token);else setError(e.message)}
     finally{setBusy(false)}
   }
   return <section className="panel club">
@@ -53,6 +53,7 @@ export default function Club({chat,configured,initial,feed,live}){
       <ol aria-live="polite">{chat.map(m=><li className="py-2 break-words" key={m.id}>
         <b className="text-sky-300">{m.name}</b> {m.text}</li>)}</ol>
     </div>}
+    {!ask&&!session?<button className="action" onClick={()=>open('login')}>Log in to join the conversation</button>:<>
     {!ask&&<div className="flex flex-wrap gap-2 mb-3" role="group" aria-label="Quick reactions">
       <p className="w-full">Quick reactions · During AI limits, simple greetings like “hii” send as “Hi!”.</p>
       {reactions.map(label=><button key={label} className="prompt" disabled={busy||!live} onClick={()=>send(label,true)}>{label}</button>)}
@@ -62,7 +63,7 @@ export default function Club({chat,configured,initial,feed,live}){
         placeholder={ask?'Ask about this game':'Share a message'} value={ask?question:text}
         onChange={e=>(ask?setQuestion:setText)(e.target.value)} disabled={busy}/>
       <button className="action" disabled={busy}>{busy?'Wait…':ask?'Ask':'Send'}</button>
-    </form>
+    </form></>}
     {notice&&<p role="status" className="mt-2">{notice}</p>}
     {error&&<p role="alert">{error}</p>}
   </section>

@@ -66,3 +66,32 @@ test('an in-flight write locks the over starting now but permits the next pick m
   release()
   await second
 })
+
+test('profile isolates users and counts only completed overs for accuracy',async t=>{
+  const {server,tick}=createHub({history:[],users:[],picks:[],save:async()=>{}},null)
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>server.close())
+  const base='http://127.0.0.1:'+server.address().port+'/api/'
+  const call=(path,token,body)=>fetch(base+path,{headers:{'Content-Type':'application/json',Authorization:'Bearer '+token},
+    method:body?'POST':'GET',body:JSON.stringify(body)})
+  const signup=async name=>(await (await call('auth/signup','',{email:name+'@example.org',password:'onlyatest',name})).json()).token
+  const a=await signup('A'),b=await signup('B')
+  const me=token=>call('matches/demo/me',token)
+  const pick=(over,bucket)=>call('matches/demo/predictions',a,{innings:1,over,bucket})
+  assert.equal((await fetch(base+'matches/demo/me')).status,401)
+  await pick(1,'6-10')
+  const pending=await (await me(a)).json()
+  assert.equal(pending.stats.accuracy,null)
+  assert.equal(pending.predictions[0].points,null)
+  for(const x of ['Wd',1,1,1,1,1,0]) await tick(x)
+  await pick(2,'0-5')
+  for(let i=0;i<6;i++) await tick(1)
+  await pick(3,'11+')
+  const data=await (await me(a)).json()
+  assert.deepEqual(data.stats,{points:13,rank:1,correct:1,total:3,settled:2,accuracy:50})
+  assert.deepEqual(data.predictions.map(x=>x.points),[null,3,10])
+  assert.deepEqual((await (await me(b)).json()).predictions,[])
+  await call('auth/logout',a,{})
+  assert.equal((await me(a)).status,401)
+})

@@ -80,6 +80,18 @@ export function installFans(app,{history,users=[],picks=[],insert=async()=>{}},t
   }
   app.post('/api/auth/logout',auth,(req,res)=>{sessions.delete(req.token);res.sendStatus(204)})
   const path='/api/matches/demo'
+  app.get(path+'/me',auth,(req,res)=>{
+    const own=picks.filter(p=>p.userId===req.user.id).map(p=>{
+      const runs=completed.has(key(p))?totals.get(key(p)):null
+      return {game:p.game,innings:p.innings,over:p.over,bucket:p.bucket,runs,points:runs===null?null:points(p.bucket,runs)}
+    }).reverse()
+    const settled=own.filter(p=>p.points!==null)
+    const correct=settled.filter(p=>p.points===10).length
+    const rank=board().findIndex(row=>row.userId===req.user.id)+1
+    res.set('Cache-Control','private, no-store').json({user:req.user,predictions:own,
+      stats:{rank:rank||null,points:settled.reduce((n,p)=>n+p.points,0),correct,total:own.length,
+        settled:settled.length,accuracy:settled.length?Math.round(correct*1000/settled.length)/10:null}})
+  })
   app.post(path+'/simulate',auth,async(req,res)=>{
     if(req.user.role!=='admin') return fail(res,403,'Admin only.')
     if(locked()) return fail(res,409,'Delivery in progress.')

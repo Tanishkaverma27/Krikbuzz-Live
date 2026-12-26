@@ -118,3 +118,25 @@ aside{min-width:0}
 }
 
 @media(min-width:801px){.layout.predicting{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}}
+
+.account{position:relative;display:flex;align-items:center;gap:4px}
+.top .account button{flex:none;flex-direction:row;font-size:14px;padding:10px;white-space:nowrap}
+.top .account .join,.avatar{background:#c8ff45;color:#071022}
+.avatar{display:grid;place-items:center;width:30px;height:30px;border-radius:50%}
+.accountList{position:absolute;right:0;top:100%;z-index:7;width:222px;background:#111c2c;border:1px solid #334462;border-radius:15px;padding:14px;box-shadow:0 12px 40px #0008}
+.accountList button{width:100%;gap:10px}
+.accountDialog{color:#f8fafc;margin:auto;width:min(440px,94vw);max-height:88dvh;overflow:auto;overflow-wrap:anywhere}
+.accountDialog::backdrop{background:#020711c9;backdrop-filter:blur(4px)}
+body:has(dialog[open]){overflow:hidden}
+.panel form h2{margin-top:0}
+@media(min-width:801px) and (max-width:1180px){
+  .top{flex-wrap:wrap}
+  .top nav{order:3;width:100%;justify-content:center}
+}
+@media(max-width:500px){
+  .top h1{font-size:19px;gap:3px;letter-spacing:-1px}
+  .top h1 img{width:1.15em;margin-right:2px}
+  .top .account button{padding:10px 7px;font-size:13px}
+  .account>button span{display:none}
+}
+@media(max-width:360px){.top h1 img{display:none}}

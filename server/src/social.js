@@ -116,10 +116,10 @@ export function social(app,store,broadcast,auth,model){
     broadcast({type:'chat',message})
     res.json({message,...(reaction?{cooldown}:{})})
   })
-  app.post(path+'/ask',async(req,res)=>{
+  app.post(path+'/ask',(req,res,next)=>/^Bearer \S+/i.test(req.headers.authorization)?auth(req,res,next):next(),async(req,res)=>{
     const question=clean(req.body?.question)
     if(!question||question.length>240) return res.status(400).json({error:'Use 1–240 characters.'})
-    if(limited('ask:'+req.ip,10)) return res.status(429).json({error:'Try again shortly.'})
+    if(limited(req.user?'ask:user:'+req.user.id:'ask:guest:'+req.ip,req.user?15:10)) return res.status(429).json({error:'Try again shortly.'})
     res.json(await answer(history,question,guarded))
   })
   return {

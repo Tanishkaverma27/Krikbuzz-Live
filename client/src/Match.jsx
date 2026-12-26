@@ -4,13 +4,15 @@ import india from 'flag-icons/flags/4x3/in.svg'
 import australia from 'flag-icons/flags/4x3/au.svg'
 import {figures,overs,bowler} from './stats.js'
 
+import {AccountMenu} from './Account.jsx'
+
 const tabs=[['Live',Radio],['Scorecard',ChartNoAxesColumn],['Predict',Target],['Fan chat',MessagesSquare],['Ask AI',Sparkles]]
 export function Header({page,go}){
   return <header className="top">
     <h1><img src="/mark.svg" alt=""/>Krikbuzz <span>Live</span></h1>
     <nav aria-label="Match centre">{tabs.map(([label,Icon])=>
       <button key={label} aria-current={page===label?'page':undefined} onClick={()=>go(label)}><Icon size={18}/>{label}</button>
-    )}</nav>
+    )}</nav><AccountMenu/>
   </header>
 }
 function Team({team,score}){
