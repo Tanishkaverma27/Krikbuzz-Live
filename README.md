@@ -46,3 +46,10 @@ Run `npm run check:ai` before starting the server. This makes up to four calls u
 Use Live for the current over, Scorecard for batting and bowling figures, Predict to enter the next over, Fan chat to talk and Ask AI for supported questions such as “Which match is happening?”. This is a simulation. The five bowlers rotate in a fixed order by over. Each simulated wicket is attributed to the bowler. Wides and no-balls are one-run extras without bat runs in this model.
 
 For an offline check, open the built app on localhost or HTTPS, wait for live scores and service worker installation, then go offline and reload. Open Scorecard to see the last saved game and timestamp. Local storage keeps the latest game’s deliveries. The service worker caches static files only. Reconnect to resume live scores. For missed-ball summaries, keep the same tab open without reloading.
+
+## Deploy one server
+Use Node 24 from the repository root. Build with `npm ci --include=dev && npm run build`. Start with `npm start`. Use /api/health for the health check. The same process serves the React UI and the WebSocket endpoint. Keep one simulator per database. Stop the local process before starting the hosted one. Avoid overlapping processes during redeployment.
+
+Set NODE_ENV=production, MONGODB_URI, LLM_API_KEY, LLM_MODEL and LLM_URL in the host's private environment. Production startup requires MongoDB. Use a dedicated database user with readWrite on krikbuzz, and allow the host's outbound addresses in Atlas. Never upload your .env file. The server prints a confirmation after writing its first ball.
+
+On local networks with SRV resolution problems, KRIKBUZZ_DNS in .env can specify a working network DNS resolver for this Node process. Leave it blank on the host. Remove or update the override if you change networks.
