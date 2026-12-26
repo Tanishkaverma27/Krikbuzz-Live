@@ -1,4 +1,4 @@
-# 🏏 Krikbuzz Live — Midnight Stadium
+# 🏏 Krikbuzz Live 
 
 **Real-time simulated cricket scores, fan predictions, and AI-assisted match experiences.**
 
