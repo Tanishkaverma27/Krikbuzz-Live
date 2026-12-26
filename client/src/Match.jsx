@@ -11,7 +11,7 @@ import {AccountMenu} from './Account.jsx'
 const tabs=[['Live',Radio],['Scorecard',ChartNoAxesColumn],['Predict',Target],['Fan chat',MessagesSquare],['Ask AI',Sparkles]]
 export function Header({page,go}){
   return <header className="top">
-    <h1><img src="/mark.svg" alt=""/>Krikbuzz <span>Live</span></h1>
+    <h1><img width="40" height="40" src="/mark.svg" alt=""/>Krikbuzz <span>Live</span></h1>
     <nav aria-label="Match centre">{tabs.map(([label,Icon])=>
       <button key={label} aria-current={page===label?'page':undefined} onClick={()=>go(label)}><Icon size={18}/>{label}</button>
     )}</nav><AccountMenu/>

@@ -30,6 +30,20 @@ export function createHub(store,model=provider()) {
     if (since<0) return res.sendStatus(400)
     res.json({balls:history.slice(since)})
   })
+  // Hashed Vite assets are immutable. Keep the HTML and service worker revalidatable.
+  app.get(/^\/assets\/[\w.-]+\.(js|css)$/, (req,res,next)=>{
+    res.vary('Accept-Encoding')
+    res.set('Cache-Control','public, max-age=31536000, immutable')
+    if(req.acceptsEncodings('br','identity')!=='br') return next()
+    res.sendFile(req.path.slice(1)+'.br',{
+      root:'client/dist',headers:{'Content-Encoding':'br','Content-Type':req.path.endsWith('.js')?'text/javascript':'text/css'}
+    },error=>{
+      if(!error)return
+      if(error.status!==404||res.headersSent)return next(error)
+      res.removeHeader('Content-Encoding')
+      next()
+    })
+  })
   app.use(express.static('client/dist'))
   const count=()=>Array.from(hub.clients).filter(s=>s.viewer&&s.readyState===WebSocket.OPEN).length
   const presence=()=>broadcast({type:'presence',viewers:count()})
@@ -43,6 +57,14 @@ export function createHub(store,model=provider()) {
     presence()
     socket.updates=query.get('updates')==='1'
     socket.after = since
+    // Only first visits opt in. Explicit cursors always get full, ordered replay.
+    if(socket.updates && !query.has('since') && query.get('initial')==='current'){
+      const game=history.at(-1)?.game
+      let start=history.length
+      while(start>0&&history[start-1].game===game)start--
+      room.snapshot(socket,count(),history.slice(start))
+      return
+    }
     for (let i=since;i<history.length;i++) socket.send(JSON.stringify(history[i]))
     if(socket.updates) room.snapshot(socket,count())
   })

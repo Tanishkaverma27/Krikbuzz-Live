@@ -130,12 +130,12 @@ export function social(app,store,broadcast,auth,model){
     res.json(await answer(history,question,guarded))
   })
   return {
-    snapshot(socket,viewers){
+    snapshot(socket,viewers,initial){
       const summaries=[]
       for(let i=history.length-1;i>=0&&summaries.length<2;i--){
         if(history[i].summary) summaries.unshift(history[i].summary)
       }
-      socket.send(JSON.stringify({type:'snapshot',viewers,summaries,messages:chat.slice(-50),configured:Boolean(model),seq:history.length}))
+      socket.send(JSON.stringify({type:'snapshot',initial,viewers,summaries,messages:chat.slice(-50),configured:Boolean(model),seq:history.length}))
     },
     async annotate(ball){
       if(ball.ended) void finish(ball).catch(()=>console.warn('Summary unavailable'))

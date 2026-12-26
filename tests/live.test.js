@@ -58,3 +58,34 @@ test('HTTP and 50 subscribers receive ordered replay followed by live balls',{ti
   t.diagnostic('Local fan-out for two balls (ms): '+ms.toFixed(1))
   assert.ok(ms<1000)
 })
+
+test('first visit takes current game only and explicit reconnect replays across game boundary',async t=>{
+  const {server,tick}=createHub({history:[],save:async()=>{}},null)
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const sockets=[]
+  t.after(()=>{sockets.forEach(s=>s.terminate());server.close()})
+  for(let i=0;i<10;i++)await tick('W')
+  await tick(1)
+  await tick(4)
+  function connect(suffix){
+    const s=new WebSocket('ws://127.0.0.1:'+server.address().port+'/ws?matchId=demo&updates=1&initial=current'+suffix)
+    sockets.push(s)
+    return s
+  }
+  const first=connect('')
+  const data=JSON.parse((await once(first,'message'))[0])
+  assert.equal(data.type,'snapshot')
+  assert.deepEqual(data.initial.map(x=>x.seq),[12])
+  const live=once(first,'message')
+  await tick(1)
+  assert.equal(JSON.parse((await live)[0]).seq,13)
+  const reconnect=connect('&since=10')
+  const seq=[]
+  await new Promise(resolve=>reconnect.on('message',raw=>{
+    const e=JSON.parse(raw)
+    if(e.type==='ball')seq.push(e.seq)
+    if(e.type==='snapshot')resolve()
+  }))
+  assert.deepEqual(seq,[11,12,13])
+})

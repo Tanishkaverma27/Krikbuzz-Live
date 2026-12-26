@@ -55,7 +55,8 @@ function App(){
       if(!navigator.onLine) return offline()
       clearTimeout(timer)
       const protocol=location.protocol==='https:'?'wss':'ws'
-      const ws=new WebSocket(protocol+'://'+location.host+'/ws?matchId=demo&updates=1&since='+seq)
+      const cursor=seq?'since='+seq:'initial=current'
+      const ws=new WebSocket(protocol+'://'+location.host+'/ws?matchId=demo&updates=1&'+cursor)
       active=ws
       let updated=false
       if(!seq) buffer=[]
@@ -74,6 +75,10 @@ function App(){
         if(ball.type==='presence'){setViewers(ball.viewers);return}
         if(ball.type==='snapshot'){
           setViewers(ball.viewers)
+          if(!resume && Array.isArray(ball.initial)){
+            buffer=ball.initial
+            seq=buffer.at(-1)?.seq??0
+          }
           setSummaries(ball.summaries||[])
           replaying=false
           setFeed(buffer.slice().reverse())
