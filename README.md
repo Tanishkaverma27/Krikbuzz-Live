@@ -41,3 +41,8 @@ The server sends only the relevant ball and allowed phrases, the supported quest
 The first constraints are socket buffers, outbound bandwidth and repeated full-history replay. Before large-scale deployment, page replay from indexed storage, bound slow-client queues and resume from the last delivered seq. Use one fenced simulator writer and multiple Redis-connected hubs. Subscribe before reading a high-water mark, replay through that mark and drain buffered events in sequence, dropping duplicates. Recover gaps from MongoDB. Budget LLM calls per delivery, independent of spectator count.
 
 Run `npm run check:ai` before starting the server. This makes up to four calls using synthetic match and chat data, without creating accounts or storing messages. A missing configuration exits before contacting the provider. An HTTP 429 means the provider is rate limiting requests. Passing this check does not guarantee enough quota for the always-live simulator.
+
+## Midnight Stadium
+Use Live for the current over, Scorecard for batting and bowling figures, Predict to enter the next over, Fan chat to talk and Ask AI for supported questions such as “Which match is happening?”. This is a simulation. The five bowlers rotate in a fixed order by over. Each simulated wicket is attributed to the bowler. Wides and no-balls are one-run extras without bat runs in this model.
+
+For an offline check, open the built app on localhost or HTTPS, wait for live scores and service worker installation, then go offline and reload. Open Scorecard to see the last saved game and timestamp. Local storage keeps the latest game’s deliveries. The service worker caches static files only. Reconnect to resume live scores. For missed-ball summaries, keep the same tab open without reloading.

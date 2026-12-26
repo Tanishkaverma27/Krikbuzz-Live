@@ -59,3 +59,15 @@ test('a slow model does not hold back ball events',{timeout:4000},async t=>{
   release('Head · Six!')
   assert.equal(JSON.parse((await line)[0]).ai,true)
 })
+
+test('match identity handles the original typo and both innings but refuses future fixtures',async t=>{
+  const f=await fixture(t,null)
+  await f.tick(4)
+  for(const q of ['which match is happing','Which match is happening right now?', 'Who’s playing?', 'Which teams are playing?']){
+    assert.match((await f.ask(q)).answer,/India vs Australia.*Australia are batting.*4\/0/)
+  }
+  for(let i=0;i<10;i++) await f.tick('W')
+  await f.tick(1)
+  assert.match((await f.ask('Who is batting?')).answer,/India are batting.*1\/0/)
+  assert.match((await f.ask('Who is playing tomorrow?')).answer,/only answer/)
+})

@@ -1,3 +1,7 @@
+import '@fontsource-variable/inter'
+import '@fontsource-variable/space-grotesk'
+import {Header,Hero,Card,Timeline,Commentary} from './Match.jsx'
+import {Sparkles} from 'lucide-react'
 import Club from './Club.jsx'
 import Arena from './Arena.jsx'
 import React,{useEffect,useState} from 'react'
@@ -5,14 +9,23 @@ import {createRoot} from 'react-dom/client'
 import './style.css'
 
 function App(){
-  const [feed,setFeed]=useState([])
+  const [page,setPage]=useState('Live')
+  const [feed,setFeed]=useState(()=>{
+    try{return JSON.parse(localStorage.getItem('lastGame'))||[]}catch{return []}
+  })
+  const go=next=>{setPage(next);window.scrollTo(0,0)}
   const [status,setStatus]=useState('Connecting')
   const [rows,setRows]=useState(null)
   const [chat,setChat]=useState([])
   const [configured,setConfigured]=useState(false)
   const [recap,setRecap]=useState('')
   useEffect(()=>{
-    let seq=0,active,timer
+    if(status==='Live'&&feed.length){
+      try{localStorage.setItem('lastGame',JSON.stringify(feed))}catch{/* private storage unavailable */}
+    }
+  },[feed,status])
+  useEffect(()=>{
+    let seq=0,active,timer,buffer=[]
     function offline(){
       clearTimeout(timer)
       const previous=active
@@ -28,6 +41,7 @@ function App(){
       const ws=new WebSocket(protocol+'://'+location.host+'/ws?matchId=demo&updates=1&since='+seq)
       active=ws
       let updated=false
+      if(!seq) buffer=[]
       const resume=seq
       let replaying=true,missed=0,runs=0,wickets=0
       ws.onopen=()=>{
@@ -42,6 +56,7 @@ function App(){
         const ball=JSON.parse(data)
         if(ball.type==='snapshot'){
           replaying=false
+          setFeed(buffer.slice().reverse())
           setChat(ball.messages.slice().reverse())
           setConfigured(ball.configured)
           setStatus('Live')
@@ -53,7 +68,8 @@ function App(){
           return
         }
         if(ball.type==='commentary'){
-          setFeed(old=>old.map(b=>b.seq===ball.seq?{...b,commentary:ball.text,ai:ball.ai}:b))
+          buffer=buffer.map(b=>b.seq===ball.seq?{...b,commentary:ball.text,ai:ball.ai}:b)
+          if(!replaying) setFeed(buffer.slice().reverse())
           return
         }
         if(ball.type==='leaderboard'){updated=true;setRows(ball.leaderboard);return}
@@ -65,7 +81,9 @@ function App(){
           wickets+=Number(ball.outcome==='W')
         }
         seq=ball.seq
-        setFeed(old=>[ball,...old.slice(0,7)])
+        if(buffer.at(-1)?.game!==ball.game) buffer=[]
+        buffer.push(ball)
+        if(!replaying) setFeed(buffer.slice().reverse())
       }
       ws.onclose=()=>{
         if(ws!==active) return
@@ -88,33 +106,29 @@ function App(){
     }
   },[])
   const b=feed[0]
-  return <main className="max-w-6xl mx-auto px-4 py-8">
-    <header className="flex flex-wrap items-center justify-between gap-3 mb-7">
-      <h1 className="font-black italic text-3xl">Krikbuzz <span>Live</span></h1>
-      <p role="status" className="text-sm">{status}</p>
-    </header>
-    {!b ? <p>Waiting for the first ball…</p> : <>
-      <div className="layout">
-      <section className="hero rounded-2xl p-6 sm:p-10" aria-live="polite">
-        <p className="uppercase tracking-widest text-xs">T20 · Demo {b.game} · Innings {b.innings}</p>
-        <h2 className="text-5xl sm:text-7xl font-black my-4">{b.team} {b.runs}/{b.wickets}</h2>
-        <p>{b.overs} overs · Run rate {b.runRate.toFixed(2)}</p>
-        <p className="text-xl mt-5 font-bold text-lime-300">{b.ended?'Innings complete':b.target?'India need '+(b.target-b.runs)+' from '+(120-b.legal)+' balls':'Australia batting first'}</p>
-      </section>
-      <Arena rows={rows} live={status==='Live'} next={b.next}/>
-      <section className="min-w-0">
-      {recap&&<div className="rounded-xl border border-sky-600 p-4 mb-4 bg-sky-950">
-        <button className="float-right" onClick={()=>setRecap('')}>Dismiss</button>
-        <b>While you were away</b><p>{recap}</p></div>}
-      <Club chat={chat} configured={configured}/>
-      <h2 className="font-bold text-xl mb-3">Live commentary</h2>
-      <ol>{feed.map(x=><li key={x.seq} className="flex items-center gap-4 border-b border-slate-800 py-3">
-        <span className="rounded-full bg-lime-300 text-slate-950 font-bold shrink-0 w-10 leading-10 text-center">{x.outcome}</span>
-        <div><b>{x.commentary||x.batter+' · '+x.outcome}</b>
-          <p className="text-sm text-slate-400">{x.team} · Over {x.over} · {x.runs}/{x.wickets}{x.ai?' · AI':''}</p></div>
-        <small className="ml-auto text-slate-400">#{x.seq}</small>
-      </li>)}</ol></section></div>
+  return <main>
+    <Header page={page} go={go}/>
+    {!b ? <p className="p-8" role="status">{status} · Waiting for the first delivery…</p> : <>
+      <Hero feed={feed} status={status}/>
+      <div className={'layout '+(page==='Predict'?'predicting':'')}>
+        <section className="primary min-w-0">
+          {recap&&<div className="recap"><Sparkles/><div><b>While you were away</b><p>{recap}</p></div>
+            <button onClick={()=>setRecap('')}>Dismiss</button></div>}
+          {page==='Predict'&&<section className="panel">
+            <h2>How to play</h2>
+            <p>Pick the next over’s total, including extras. Your pick locks when you submit it. The first delivery closes voting, even on a wide or no-ball.</p>
+            <div className="flex flex-wrap gap-5 mt-4 text-sm"><b>Exact +10</b><b>Adjacent +3</b><b>Otherwise 0</b></div>
+          </section>}
+          {page==='Scorecard'?<Card key={b.game} feed={feed}/>:<>
+            {(page==='Live'||page==='Predict')&&<Timeline feed={feed}/>}
+            {(page==='Fan chat'||page==='Ask AI')&&<Club key={page} initial={page==='Fan chat'?'chat':'ask'} chat={chat} configured={configured}/>}
+            <Commentary feed={feed}/>
+          </>}
+        </section>
+        <Arena rows={rows} live={status==='Live'} next={b.next}/>
+      </div>
     </>}
   </main>
 }
 createRoot(document.getElementById('root')).render(<App/>)
+if('serviceWorker' in navigator && import.meta.env.PROD) navigator.serviceWorker.register('/sw.js').catch(()=>{})

@@ -1,3 +1,4 @@
+import {Target,Trophy} from 'lucide-react'
 import React,{useState} from 'react'
 
 export async function post(path,body,token){
@@ -40,7 +41,7 @@ export default function Arena({next,live,rows}){
             setPick({round,bucket})
           })
         }}>
-          <h2>Predict over {next.over}</h2>
+          <h2><Target/>Predict over {next.over}</h2>
           <p>Innings {next.innings} · How many runs?</p>
           <fieldset className="flex gap-2 my-4" disabled={busy||locked||!live}>
             <legend className="sr-only">Runs in the next over</legend>
@@ -52,7 +53,7 @@ export default function Arena({next,live,rows}){
           <p className="mt-3">Exact +10 · Adjacent +3 · Otherwise 0</p>
         </form>:<h2>Waiting for the next innings</h2>}
       </> : <>
-        <h2>{signup?'Create fan account':'Log in to predict'}</h2>
+        <h2><Target/>{signup?'Create fan account':'Log in to predict'}</h2>
         <form className="grid gap-3 my-4" onSubmit={e=>{
           e.preventDefault()
           const details=Object.fromEntries(new FormData(e.currentTarget))
@@ -68,7 +69,7 @@ export default function Arena({next,live,rows}){
       {message&&<p className="mt-3" role="alert">{message}</p>}
     </section>
     <section className="panel">
-      <h2>Live leaderboard</h2>
+      <h2><Trophy/>Live leaderboard</h2>
       <p aria-live="polite">{rows===null?'Loading standings…':!rows?'Standings unavailable':rows.length?'All demo games · Points':'Scores appear after a predicted over ends.'}</p>
       <ol>{rows?.map((row,i)=><li key={row.userId} className="flex justify-between gap-2 mt-3"><span className="truncate">{i+1}. {row.name}</span><b className="text-lime-300">{row.points}</b></li>)}</ol>
     </section>

@@ -13,8 +13,9 @@ export function players(ball,prev){
   return {...ball,batter:batting,pair:[a,b]}
 }
 
-const refusal='I can only answer supported questions about this simulated match.'
+const refusal='I can only answer from this simulated match. Try “Who is playing?”, “What is the score?” or “Who is the top scorer?”'
 const patterns={
+  teams:/^(?:(?:which|what) (?:match|game)(?: (?:is|s))?(?: (?:happening|going on|being played|on|live|playing|running|this))?|(?:who|which teams?|what teams?)(?: is| are| s)? (?:playing|batting|bowling|fielding)(?: against (?:whom|who))?|(?:who|which teams?) (?:is|are) (?:in|playing in) (?:this|the) match|(?:tell me )?about (?:this|the) match|match details|teams)(?: right now| now| currently| today)?$/,
   top:/^(?:who (?:is |was |s )?(?:the )?)?(?:top (?:run )?scorer|highest (?:run )?scorer|leading run scorer|scored the most runs|has the most runs)(?: so far)?$/,
   score:/^(?:(?:what is|what s|show|tell me) )?(?:the )?(?:current |live |match )?score(?: now)?$/,
   rate:/^(?:what is )?(?:the )?(?:current )?run rate$/,
@@ -28,7 +29,7 @@ const patterns={
 export async function answer(history,question,model){
   const latest=history.at(-1)
   if(!latest) return {answer:'Waiting for the first delivery.'}
-  const q=question.toLowerCase().replace(/[?’'!,.-]/g,' ').replace(/\s+/g,' ').trim()
+  const q=question.toLowerCase().replace(/\b(?:happing|happning|hapenning|happining|hapening)\b/g,'happening').replace(/\bcurrently (playing|happening|batting|bowling)\b/g,'$1').replace(/\bwhos\b/g,'who is').replace(/[?’'!,.-]/g,' ').replace(/\s+/g,' ').trim()
   const intent=Object.keys(patterns).find(k=>patterns[k].test(q))
   if(!intent) return {answer:refusal}
   const match=[]
@@ -37,6 +38,13 @@ export async function answer(history,question,model){
   const b=latest
   let fact
   switch(intent){
+    case 'teams':{
+      const batting=b.team==='AUS'?'Australia':'India'
+      const bowling=b.team==='AUS'?'India':'Australia'
+      fact='India vs Australia · simulated T20, game '+b.game+'. '+batting+
+        (b.ended?' finished on ':' are batting against '+bowling+' at ')+b.runs+'/'+b.wickets+' after '+b.overs+' overs.'
+      break
+    }
     case 'top':{
       const totals=new Map()
       for(const ball of match){

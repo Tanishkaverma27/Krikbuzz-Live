@@ -1,8 +1,8 @@
 import React,{useState} from 'react'
 import {post} from './Arena.jsx'
 
-export default function Club({chat,configured}){
-  const [tab,setTab]=useState('ask')
+export default function Club({chat,configured,initial}){
+  const tab=initial
   const [question,setQuestion]=useState('')
   const [text,setText]=useState('')
   const [reply,setReply]=useState(null)
@@ -26,14 +26,11 @@ export default function Club({chat,configured}){
     }catch(e){setError(e.message)}
     finally{setBusy(false)}
   }
-  return <section className="panel club mb-6">
-    <nav className="flex gap-5 mb-4" aria-label="Match tools">
-      {['ask','chat'].map(id=><button key={id} aria-pressed={tab===id} disabled={busy}
-        onClick={()=>{setTab(id);setError('')}}>{id==='ask'?'Ask the match':'Fan chat'}</button>)}
-    </nav>
+  return <section className="panel club">
+    <h2>{ask?'Ask the match':'Fan chat'}</h2>
     <p>{configured?'AI configured · Questions and chat use an external provider.':'Local mode · Scorecard answers and basic chat filter. AI is off.'}</p>
     {ask?<div className="my-4">
-      <div className="flex flex-wrap gap-2">{['Who is the top scorer?','Runs needed?','How many sixes?','Run rate?'].map(q=>
+      <div className="flex flex-wrap gap-2">{['Who is playing?','Who is the top scorer?','Runs needed?','How many sixes?','Run rate?'].map(q=>
         <button className="prompt" disabled={busy} key={q} onClick={()=>send(q)}>{q}</button>)}</div>
       <div aria-live="polite">{reply&&<div className="my-4 border-l-2 border-sky-400 pl-3 break-words">
         <p>{reply.question}</p><strong>{reply.answer}</strong>
