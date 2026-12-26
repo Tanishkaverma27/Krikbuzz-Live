@@ -1,3 +1,5 @@
+import {social,provider} from './social.js'
+import {players,describe} from './match.js'
 import {installFans,nextOver} from './fans.js'
 import express from 'express'
 import {createServer} from 'node:http'
@@ -7,13 +9,14 @@ import {deliver} from './score.js'
 function cursor(value='0') {
   return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : -1
 }
-export function createHub(store) {
+export function createHub(store,model=provider()) {
   const {history,save}=store
   const app = express()
   const server = createServer(app)
   const hub = new WebSocketServer({server,path:'/ws',maxPayload:4096})
   app.use(express.json({limit:'8kb'}))
-  const onBall=installFans(app,store,tick,broadcast,()=>busy)
+  const {auth,onBall}=installFans(app,store,tick,broadcast,()=>busy)
+  const room=social(app,store,broadcast,auth,model)
   function broadcast(event){
     const data=JSON.stringify(event)
     for(const socket of hub.clients) if(socket.readyState===WebSocket.OPEN && socket.updates) socket.send(data)
@@ -34,13 +37,15 @@ export function createHub(store) {
     socket.updates=query.get('updates')==='1'
     socket.after = since
     for (let i=since;i<history.length;i++) socket.send(JSON.stringify(history[i]))
+    if(socket.updates) room.snapshot(socket)
   })
   let busy=false
   async function tick(outcome) {
     if (busy) return
     busy=true
     try {
-      const ball=deliver(history.at(-1),outcome)
+      const ball=players(deliver(history.at(-1),outcome),history.at(-1))
+      ball.commentary=describe(ball)
       ball.next=nextOver(ball)
       await save(ball)
       history.push(ball)
@@ -49,6 +54,7 @@ export function createHub(store) {
         if (socket.readyState===WebSocket.OPEN && ball.seq>socket.after) socket.send(message)
       }
       onBall(ball)
+      if(model) void room.annotate(ball).catch(()=>console.warn("Commentary unavailable"))
     } finally { busy=false }
   }
   return {server,tick}

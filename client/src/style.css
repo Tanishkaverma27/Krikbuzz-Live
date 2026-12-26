@@ -19,3 +19,9 @@ h1 span {color:#c8ff45}
 button {color:#c8ff45;cursor:pointer}
 .action {background:#c8ff45;color:#080d16;width:100%;font-weight:750;padding:12px;border-radius:10px}
 button:disabled {opacity:.65;cursor:default}
+.club nav button {color:#c2cede;font-weight:700;padding-bottom:6px}
+.club nav button[aria-pressed=true] {color:#c8ff45;border-bottom:2px solid}
+.club .action {width:auto;padding:11px 16px}
+.prompt {border:1px solid #41516b;border-radius:20px;padding:7px 12px;font-size:14px;color:#f8fafc}
+.prompt:hover {background:#22324a}
+.club {overflow-wrap:anywhere}

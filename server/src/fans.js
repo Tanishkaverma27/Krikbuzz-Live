@@ -105,7 +105,8 @@ export function installFans(app,{history,users=[],picks=[],insert=async()=>{}},t
       res.json({prediction:pick})
     }finally{pending.delete(id)}
   })
-  return ball=>{
+  function onBall(ball){
     if(record(ball,history.at(-2))) broadcast({type:'leaderboard',leaderboard:board()})
   }
+  return {auth,onBall}
 }

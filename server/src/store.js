@@ -1,6 +1,14 @@
 import {mkdir,readFile,appendFile} from 'node:fs/promises'
 import {MongoClient} from 'mongodb'
 
+function restore(history,lines){
+  for(const line of lines){
+    const b=history[line._id-1]
+    if(b) Object.assign(b,{commentary:line.text,ai:true})
+  }
+  return history
+}
+
 export async function openStore(uri, folder='data') {
   if (uri) {
     const client = await new MongoClient(uri).connect()
@@ -8,10 +16,11 @@ export async function openStore(uri, folder='data') {
     await balls.createIndex({matchId:1,seq:1},{unique:true})
     const db = client.db('krikbuzz')
     return {
+      chat:(await db.collection('chat').find({matchId:'demo'}).sort({time:-1}).limit(50).project({_id:0}).toArray()).reverse(),
       users:await db.collection('users').find().toArray(),
       picks:await db.collection('predictions').find().toArray(),
       insert:(collection,row)=>db.collection(collection).insertOne({...row}),
-      history:await balls.find({matchId:'demo'}).project({_id:0}).sort({seq:1}).toArray(),
+      history:restore(await balls.find({matchId:'demo'}).project({_id:0}).sort({seq:1}).toArray(),await db.collection('commentary').find().toArray()),
       save:ball=>balls.insertOne({...ball})
     }
   }
@@ -22,6 +31,6 @@ export async function openStore(uri, folder='data') {
     return (await readFile(path(name),'utf8')).split('\n').filter(Boolean).map(line=>JSON.parse(line))
   }
   const insert=(name,row)=>appendFile(path(name),JSON.stringify(row)+'\n')
-  return { history:await load('balls'), users:await load('users'), picks:await load('predictions'),
+  return { history:restore(await load('balls'),await load('commentary')), chat:(await load('chat')).slice(-50), users:await load('users'), picks:await load('predictions'),
     save:ball=>insert('balls',ball), insert }
 }

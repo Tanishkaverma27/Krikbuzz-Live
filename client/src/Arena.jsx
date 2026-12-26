@@ -1,6 +1,6 @@
 import React,{useState} from 'react'
 
-async function post(path,body,token){
+export async function post(path,body,token){
   const response=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json',...(token?{Authorization:'Bearer '+token}:{})},body:JSON.stringify(body)})
   if(response.status===204) return
   const data=await response.json()

@@ -1,7 +1,7 @@
 # Krikbuzz Live
 Midnight Stadium · India AI Open · Full Stack Developer
 
-Live score demo with fan accounts, next-over predictions and live standings. Use Node 24. Run npm ci, npm test, npm run build and npm start from the project root. Open http://localhost:3000 in two tabs. Disconnect one tab from the network, wait for a few deliveries and reconnect. Its sequence should catch up to the other tab.
+Live score demo with fan accounts, next-over predictions and live standings, chat, commentary and match Q&A. Use Node 24. Run npm ci, npm test, npm run build and npm start from the project root. Open http://localhost:3000 in two tabs. Disconnect one tab from the network, wait for a few deliveries and reconnect. Its sequence should catch up to the other tab.
 
 ## Architecture
 - client/src contains the React match view. Vite builds the client for Express to serve from the same origin as /api and /ws.
@@ -19,17 +19,23 @@ Live score demo with fan accounts, next-over predictions and live standings. Use
 |chat|message ID|Match, sender, approved text and time|
 |commentary|matchId, seq|Generated line and generation status|
 
-Balls, users and predictions are persisted. Chat and commentary are planned. The demo repeats under the same ID. Game numbers separate prediction rounds and seq never resets. Wides and no-balls add runs without advancing the legal ball counter. This simulator models simple single-run extras only.
+Balls, users and predictions are persisted. Approved messages and model-selected commentary are persisted too. The demo repeats under the same ID. Game numbers separate prediction rounds and seq never resets. Wides and no-balls add runs without advancing the legal ball counter. This simulator models simple single-run extras only.
 
 ## Contract and release checklist
 - [x] GET /api/health, GET /api/matches, GET /api/matches/demo/balls?since=0 and /ws?matchId=demo&since=0. Replay is exclusive of since. A single writer publishes into an ordered in-memory log. Subscription and replay execute synchronously so a live event cannot interleave.
 - [x] POST /api/auth/signup and /api/auth/login return opaque bearer tokens. Logout invalidates the token. Sessions expire after 24 hours or restart. Passwords are salted and hashed with scrypt. New signups always become fans. To provision an admin, the database operator must set role to admin on an existing user record while the server is stopped. Restart and sign in again. POST /api/matches/demo/simulate adds one delivery for admins.
 - [x] POST /api/matches/demo/predictions accepts innings, one-based over and bucket (0-5, 6-10, 11+). GET /api/matches/demo/leaderboard includes next, the open window. The first delivery including a wide closes that over. An innings-ending partial over counts. Fans score 10/3/0 by bucket distance. Scores accumulate across games. Append &updates=1 to the WebSocket query for leaderboard events.
 - Run one server instance. A pending key reserves a pick before asynchronous writes and the simulator closes admission while persisting a ball. MongoDB also enforces unique prediction IDs. Local development uses JSONL files. Multiple writers require transactional locking before scaling.
-- [ ] POST /api/matches/:id/chat. Limit each fan to five attempts per rolling ten seconds. Moderate before storing or broadcasting. Return 422 for abuse.
-- [ ] Add striker, bowler and dismissal data. Generate commentary asynchronously per committed delivery. POST /api/matches/:id/ask should map intent to allowed queries, render numbers from stored aggregates and refuse unsupported questions.
-- [ ] Complete Midnight Stadium screens, Catch Me Up, accessible status and failure states. Cache a dated offline scorecard for the PWA bonus.
+- [x] POST /api/matches/demo/chat with bearer token and text. Five attempts per rolling ten seconds per account. Blocked text gets 422 and excess attempts get 429. GET on the same route returns up to 50 approved messages.
+- [x] POST /api/matches/demo/ask with question. Supported prompts include “Who is the top scorer?”, “How many sixes?”, “Target?”, “Runs needed?”, “Run rate?” and “Last ball?”. The highest scorer spans both innings of the current game. Boundary counts cover the current innings. Extras never count as batter runs. Unsupported wording and unavailable stats can be refused.
+- [x] While you were away totals missed events when reconnecting in the same open tab. It counts extras and wickets across the gap. This is a calculated recap.
+- [ ] Complete Midnight Stadium screens and accessibility checks. Cache a dated offline scorecard for the PWA bonus.
 - [ ] Verify all contracts, 50 clients and reconnect latency on the deployed URL. Check mobile keyboard and screen-reader navigation. Add public repo and live URLs after verification.
+
+## Model setup
+Copy .env.example to .env in the project root. Set LLM_URL to the full HTTPS endpoint for an OpenAI-compatible chat completions provider, LLM_MODEL to an enabled model ID, and LLM_API_KEY to your server-side key. Restart npm start. Never commit .env. The simulator calls the model on every ball even without viewers (about 24 requests per minute). Check quotas and costs before enabling it.
+
+The server sends only the relevant ball and allowed phrases, the supported question and verified responses, or a chat message to the provider. The model selects constrained wording for commentary and answers. The backend rejects any other output. The score goes out before commentary. A timeout preserves factual fallback text. Chat moderation fails closed with 503 on malformed responses or provider failures. Without credentials, development uses basic keyword filtering and scorecard templates. Set NODE_ENV=production on the host to disable unmoderated chat when settings are absent. Model tests use a stub. Verify real provider access, moderation, latency and quotas before submission.
 
 ## Scaling
 The first constraints are socket buffers, outbound bandwidth and repeated full-history replay. Before large-scale deployment, page replay from indexed storage, bound slow-client queues and resume from the last delivered seq. Use one fenced simulator writer and multiple Redis-connected hubs. Subscribe before reading a high-water mark, replay through that mark and drain buffered events in sequence, dropping duplicates. Recover gaps from MongoDB. Budget LLM calls per delivery, independent of spectator count.

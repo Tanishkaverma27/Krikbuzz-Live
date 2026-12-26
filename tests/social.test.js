@@ -1,0 +1,61 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import {once} from 'node:events'
+import {WebSocket} from 'ws'
+import {createHub} from '../server/src/hub.js'
+import {openStore} from '../server/src/store.js'
+import {mkdtemp,rm} from 'node:fs/promises'
+import {tmpdir} from 'node:os'
+
+async function fixture(t,model){
+  const dir=await mkdtemp(tmpdir()+'/fans-')
+  const store=await openStore('',dir)
+  const {server,tick}=createHub(store,model)
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  const host='127.0.0.1:'+server.address().port
+  const socket=new WebSocket('ws://'+host+'/ws?matchId=demo&updates=1')
+  t.after(async()=>{socket.terminate();server.close();await rm(dir,{recursive:true})})
+  await once(socket,'open')
+  let token=''
+  const post=(path,data)=>fetch('http://'+host+'/api/'+path,{method:'POST',
+    headers:{Authorization:'Bearer '+token,'Content-Type':'application/json'},body:JSON.stringify(data)})
+  const login=async()=>{
+    token=(await (await post('auth/signup',{name:'Fan',email:'fan@example.org',password:'cricket-test'})).json()).token
+  }
+  return {tick,socket,dir,store,login,chat:text=>post('matches/demo/chat',{text}),
+    ask:async question=>(await post('matches/demo/ask',{question})).json()}
+}
+
+test('moderation, persistence, delivery and five attempts per ten seconds',{timeout:6000},async t=>{
+  const f=await fixture(t,async(_,data)=>data.text==='taunt'?'BLOCK':'ALLOW')
+  assert.equal((await f.chat('hello')).status,401)
+  await f.login()
+  assert.equal((await f.chat('taunt')).status,422)
+  const incoming=once(f.socket,'message')
+  assert.equal((await f.chat('great shot')).status,200)
+  assert.equal(JSON.parse((await incoming)[0]).message.text,'great shot')
+  for(let i=0;i<3;i++) assert.equal((await f.chat('nice')).status,200)
+  assert.equal((await f.chat('sixth')).status,429)
+  assert.equal((await openStore('',f.dir)).chat.length,4)
+})
+test('AI cannot invent a score, extras stay off the bat and unsupported topics are refused',async t=>{
+  const f=await fixture(t,async()=> 'Someone scored 999')
+  for(const outcome of [4,1,2,'Wd','Nb','W']) await f.tick(outcome)
+  assert.match((await f.ask('Who is the top scorer?')).answer,/Head leads this game with 5 runs/)
+  assert.match((await f.ask('What is the score?')).answer,/9\/1/)
+  assert.match((await f.ask('What is the IPL salary of Kohli?')).answer,/only answer/)
+  assert.equal(f.store.history.at(-1).ai,false)
+  await f.login()
+  assert.equal((await f.chat('Hello')).status,503)
+})
+test('a slow model does not hold back ball events',{timeout:4000},async t=>{
+  let release
+  const f=await fixture(t,()=>new Promise(resolve=>{release=resolve}))
+  const incoming=once(f.socket,'message')
+  await f.tick(6)
+  assert.equal(JSON.parse((await incoming)[0]).outcome,6)
+  const line=once(f.socket,'message')
+  release('Head · Six!')
+  assert.equal(JSON.parse((await line)[0]).ai,true)
+})
