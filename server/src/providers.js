@@ -21,7 +21,8 @@ function client(url,key,model,groq,request){
       const retry=response.headers.get('retry-after')
       const retryMs=retry && /^\d+$/.test(retry)?Number(retry)*1000:Date.parse(retry)-Date.now()
       const detail=JSON.stringify(error||'')
-      const limit=/per.?day|daily/i.test(detail)?'daily quota':/per.?minute/i.test(detail)?'minute limit':''
+      const limit=/rate.limited upstream/i.test(detail)?'upstream model limit':
+        /per.?day|daily|free_model_daily_requests/i.test(detail)?'daily quota':/per.?minute/i.test(detail)?'minute limit':''
       throw Object.assign(Error('Provider HTTP '+status),{status,retryMs,limit})
     }
     if(choice?.finish_reason==='length') throw Object.assign(Error('Output limit reached'),{code:'TRUNCATED'})
@@ -34,7 +35,7 @@ function client(url,key,model,groq,request){
 
 export function failureLabel(e){
   if(e.status===429){
-    const limit=['daily quota','minute limit'].includes(e.limit)?e.limit:'rate or quota limit'
+    const limit=['daily quota','minute limit','upstream model limit'].includes(e.limit)?e.limit:'rate or quota limit'
     return 'HTTP 429 ('+limit+')'
   }
   if(Number.isInteger(e.status))return 'HTTP '+e.status
@@ -58,16 +59,22 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
   }
   const key=env.OPENROUTER_API_KEY?.trim(), model=env.OPENROUTER_MODEL?.trim()
   if(Boolean(key)!==Boolean(model)) throw Error('Configure both OPENROUTER_API_KEY and OPENROUTER_MODEL')
+  const backup=env.OPENROUTER_FALLBACK_MODEL?.trim()
+  if(backup&&(!key||!backup.endsWith(':free')||backup===model))
+    throw Error('OPENROUTER_FALLBACK_MODEL requires a distinct :free model and configured OpenRouter credentials')
+  const routerBudget={}
   if(key){
-    routes.push({name:'OpenRouter '+model,budget:env.OPENROUTER_COMMENTARY_LIMIT??0,
-      call:client('https://openrouter.ai/api/v1/chat/completions',key,model,false,request)})
+    for(const id of [model,backup].filter(Boolean)){
+      routes.push({name:'OpenRouter '+id,budget:env.OPENROUTER_COMMENTARY_LIMIT??0,meter:routerBudget,
+        call:client('https://openrouter.ai/api/v1/chat/completions',key,id,false,request)})
+    }
   }
   if(!routes.length) return null
   for(const route of routes){
     route.limit=Number(route.budget)
     if(!Number.isSafeInteger(route.limit)||route.limit<0) throw Error('Invalid commentary limit')
-    route.window=Date.now()
-    route.used=0
+    route.meter??={}
+    Object.assign(route.meter,{window:Date.now(),used:0})
   }
   return async (instruction,data,{background=false}={})=>{
     let failure
@@ -80,13 +87,14 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
         failure??=Object.assign(Error('Cooldown'),{status:429,cooldown:true,retryMs:remaining})
         continue
       }
+      const meter=route.meter
       if(background){
-        if(Date.now()-route.window>=86400000){route.window=Date.now();route.used=0;route.warned=false}
-        if(route.used>=route.limit){
-          if(!route.warned){report(route.name,'background budget reached');route.warned=true}
+        if(Date.now()-meter.window>=86400000){meter.window=Date.now();meter.used=0;meter.warned=false}
+        if(meter.used>=route.limit){
+          if(!meter.warned){report(route.name,'background budget reached');meter.warned=true}
           continue
         }
-        route.used++
+        meter.used++
       }
       try{
         const result=await route.call(instruction,data)
@@ -97,13 +105,20 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
         attempts.push(label+' '+reason)
         e.diagnostic=attempts.join(' · ')
         report(route.name,reason)
-        if(e.status===429) route.until=Date.now()+Math.max(60000,e.retryMs||(e.limit==='daily quota'?900000:0))
+        if(e.status===429){
+          const daily=e.limit==='daily quota'
+          route.until=Date.now()+Math.max(60000,e.retryMs>0?e.retryMs:daily?900000:0)
+          if(meter===routerBudget && (daily||e.limit==='minute limit')){
+            for(const other of routes) if(other.meter===meter) other.until=Math.max(other.until||0,route.until)
+          }
+        }
         // Fail over on unavailable services only. Never override an explicit moderation decision.
         if(e.status!==429 && !(e.status>=500) && e.name!=='TimeoutError' && !(e instanceof TypeError) && e.code!=='EMPTY_RESPONSE' && e.code!=='TRUNCATED') throw e
+        if(meter===routerBudget&&e.status!==429) route.until=Date.now()+30000
         failure=e
       }
     }
-    if(background && routes.some(r=>r.used>=r.limit && !(r.until>Date.now()))) return null
+    if(background && routes.some(r=>r.meter.used>=r.limit && !(r.until>Date.now()))) return null
     if(routes.every(r=>r.until>Date.now())){
       failure.retryMs=Math.min(...routes.map(r=>r.until))-Date.now()
     }

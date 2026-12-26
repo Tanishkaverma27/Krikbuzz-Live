@@ -119,3 +119,42 @@ test('embedded quota errors activate cooldown even on HTTP 200',async()=>{
     assert.equal(calls,1)
   }
 })
+
+const pair={OPENROUTER_API_KEY:'test',OPENROUTER_MODEL:'a:free',OPENROUTER_FALLBACK_MODEL:'b:free'}
+test('upstream throttling skips just that model until Retry-After expires',async t=>{
+  t.mock.timers.enable({apis:['Date'],now:1000})
+  const seen=[]
+  const model=provider(pair,async(_,opts)=>{
+    seen.push(JSON.parse(opts.body).model)
+    if(seen.length===1)return Response.json({error:{metadata:{raw:'temporarily rate-limited upstream'}}},
+      {status:429,headers:{'Retry-After':'120'}})
+    return success('BLOCK')
+  })
+  assert.equal(await moderate(model,'test'),'BLOCK')
+  t.mock.timers.tick(61000)
+  assert.equal(await moderate(model,'test'),'BLOCK')
+  t.mock.timers.tick(60000)
+  assert.equal(await moderate(model,'test'),'BLOCK')
+  assert.deepEqual(seen,['a:free','b:free','b:free','a:free'])
+})
+test('daily quota stops both OpenRouter models without another call',async()=>{
+  let calls=0
+  const model=provider(pair,async()=>{
+    calls++
+    return Response.json({error:{message:'free-models-per-day'}},{status:429})
+  })
+  await assert.rejects(moderate(model,'test'),{status:429})
+  await assert.rejects(moderate(model,'test'),{cooldown:true})
+  assert.equal(calls,1)
+})
+test('OpenRouter fallback shares the background cap and preserves interactive calls',async()=>{
+  const seen=[]
+  const model=provider({...pair,OPENROUTER_COMMENTARY_LIMIT:'1'},async(_,opts)=>{
+    seen.push(JSON.parse(opts.body).model)
+    return success(seen.length===1?'':'ALLOW')
+  })
+  assert.equal(await model('a',{},{background:true}),null)
+  assert.equal(await moderate(model,'test'),'ALLOW')
+  assert.deepEqual(seen,['a:free','b:free'])
+  for(const id of ['a:free','paid'])assert.throws(()=>provider({...pair,OPENROUTER_FALLBACK_MODEL:id}),/distinct/)
+})

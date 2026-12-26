@@ -4,8 +4,8 @@ import {answer,commentary} from './match.js'
 
 async function check(){
   const onlyRouter=process.argv.includes('--openrouter')
-  const {OPENROUTER_API_KEY,OPENROUTER_MODEL}=process.env
-  const env=onlyRouter?{OPENROUTER_API_KEY,OPENROUTER_MODEL}:process.env
+  const {OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_FALLBACK_MODEL}=process.env
+  const env=onlyRouter?{OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_FALLBACK_MODEL}:process.env
   const call=provider(env,fetch,(name,status)=>console.log('  '+name+' · '+status))
   if(!call&&onlyRouter) throw Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL in .env.')
   if(!call) throw Error('Configure LLM_URL, LLM_MODEL and LLM_API_KEY or GROQ_API_KEY or the OpenRouter key and model in .env.')
