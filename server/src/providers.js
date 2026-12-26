@@ -4,7 +4,7 @@ function client(url,key,model,groq,request){
   return async (instruction,data)=>{
     const options=groq
       ? {max_completion_tokens:512,reasoning_effort:'low',include_reasoning:false}
-      : {max_tokens:model.startsWith('gemini-')?512:80}
+      : {max_tokens:model.startsWith('gemini-')||model==='openrouter/free'||model.endsWith(':free')?512:80}
     const response=await request(url,{
       method:'POST',signal:AbortSignal.timeout(4500),redirect:'error',
       headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
@@ -12,15 +12,21 @@ function client(url,key,model,groq,request){
         {role:'system',content:instruction},{role:'user',content:JSON.stringify(data)}
       ]})
     })
-    if(!response.ok){
+    const body=await response.json().catch(()=>null)
+    const choice=body?.choices?.[0]
+    const error=body?.error||choice?.error
+    if(!response.ok||error){
+      const code=Number(error?.code)
+      const status=!response.ok?response.status:Number.isInteger(code)&&code>=400&&code<=599?code:502
       const retry=response.headers.get('retry-after')
       const retryMs=retry && /^\d+$/.test(retry)?Number(retry)*1000:Date.parse(retry)-Date.now()
-      const body=await response.json().catch(()=>null)
-      const detail=JSON.stringify(body?.error||'')
+      const detail=JSON.stringify(error||'')
       const limit=/per.?day|daily/i.test(detail)?'daily quota':/per.?minute/i.test(detail)?'minute limit':''
-      throw Object.assign(Error('Provider HTTP '+response.status),{status:response.status,retryMs,limit})
+      throw Object.assign(Error('Provider HTTP '+status),{status,retryMs,limit})
     }
-    const content=(await response.json().catch(()=>null))?.choices?.[0]?.message?.content
+    if(choice?.finish_reason==='length') throw Object.assign(Error('Output limit reached'),{code:'TRUNCATED'})
+    if(choice?.finish_reason==='error') throw Object.assign(Error('Generation failed'),{status:502})
+    const content=choice?.message?.content
     if(typeof content!=='string'||!content.trim()) throw Object.assign(Error('Empty provider response'),{code:'EMPTY_RESPONSE'})
     return content.trim()
   }
@@ -33,6 +39,7 @@ export function failureLabel(e){
   }
   if(Number.isInteger(e.status))return 'HTTP '+e.status
   if(e.name==='TimeoutError')return 'request timed out'
+  if(e.code==='TRUNCATED')return 'output token limit reached'
   if(e.code==='EMPTY_RESPONSE')return 'empty or invalid response'
   return 'connection or provider error'
 }
@@ -92,7 +99,7 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
         report(route.name,reason)
         if(e.status===429) route.until=Date.now()+Math.max(60000,e.retryMs||(e.limit==='daily quota'?900000:0))
         // Fail over on unavailable services only. Never override an explicit moderation decision.
-        if(e.status!==429 && !(e.status>=500) && e.name!=='TimeoutError' && !(e instanceof TypeError) && e.code!=='EMPTY_RESPONSE') throw e
+        if(e.status!==429 && !(e.status>=500) && e.name!=='TimeoutError' && !(e instanceof TypeError) && e.code!=='EMPTY_RESPONSE' && e.code!=='TRUNCATED') throw e
         failure=e
       }
     }

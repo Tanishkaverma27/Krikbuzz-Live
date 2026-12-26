@@ -98,3 +98,24 @@ test('OpenRouter background requests require an explicit budget',async()=>{
   assert.equal(await model('a',{},{background:true}),null)
   assert.throws(()=>provider({...config,OPENROUTER_MODEL:''}),/Configure both/)
 })
+
+test('free router has room for longer outputs and rejects truncated verdicts',async()=>{
+  const model=provider({OPENROUTER_API_KEY:'test',OPENROUTER_MODEL:'openrouter/free'},async(_,opts)=>{
+    assert.equal(JSON.parse(opts.body).max_tokens,512)
+    return Response.json({choices:[{finish_reason:'length',message:{content:'ALLOW'}}]})
+  })
+  await assert.rejects(moderate(model,'test'),e=>e.diagnostic.includes('output token limit reached'))
+})
+test('embedded quota errors activate cooldown even on HTTP 200',async()=>{
+  for(const nested of [true,false]){
+    let calls=0
+    const model=provider({OPENROUTER_API_KEY:'test',OPENROUTER_MODEL:'openrouter/free'},async()=>{
+      calls++
+      const error={code:429,message:'daily quota private'}
+      return Response.json(nested?{choices:[{error,message:{content:'ALLOW'}}]}:{error})
+    })
+    await assert.rejects(moderate(model,'test'),e=>e.status===429&&e.limit==='daily quota'&&!e.diagnostic.includes('private'))
+    await assert.rejects(moderate(model,'test'),{cooldown:true})
+    assert.equal(calls,1)
+  }
+})
