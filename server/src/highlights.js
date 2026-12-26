@@ -7,7 +7,7 @@ function parse(value){
 }
 
 // The model chooses a separate verified line for each delivery. Never display free-form numbers.
-export async function batchLines(balls,model,analysis=[],select=()=>{}){
+export async function batchLines(balls,model,analysis=[],select=()=>{},report=()=>{}){
   const deliveries=balls.map(({seq,batter,outcome,team,runs,wickets,overs})=>({
     seq,batter,outcome,options:[
       ...lines[outcome].map(line=>batter+' · '+line),
@@ -15,17 +15,31 @@ export async function batchLines(balls,model,analysis=[],select=()=>{}){
     ]
   }))
   const result=parse(await model('Act as a cricket commentator. For each delivery choose the most engaging accurate commentary from its own options. Vary the wording. Return only a JSON object mapping each seq to its zero-based option index (0 to 3). If analysis is nonempty, include a key named insight with the index of the most informative supplied analysis (0 to 2).',{deliveries,analysis}))
-  if(Array.isArray(result)){
-    const n=deliveries.length
-    if(result.length!==n && !(analysis.length && result.length===n+1))return []
-    const picks=result.slice(0,n)
-    if(!picks.every((v,i)=>Number.isInteger(v)&&deliveries[i].options[v]))return []
-    if(Number.isInteger(result[n])&&analysis[result[n]])select(analysis[result[n]])
+  const reject=reason=>{report(reason);return []}
+  if(!result||typeof result!=='object')return reject('expected a JSON object or array')
+  const n=deliveries.length
+  const index=v=>typeof v==='string'&&/^[0-3]$/.test(v)?Number(v):v
+  const positional=Array.isArray(result)
+  if(positional||Object.hasOwn(result,'styles')){
+    const values=positional?result:result.styles
+    if(!Array.isArray(values))return reject('styles must be an array')
+    const extra=positional&&analysis.length&&values.length===n+1
+    if(values.length!==n&&!extra)return reject('expected '+n+' styles, received '+values.length)
+    const picks=values.slice(0,n).map(index)
+    const bad=picks.findIndex((v,i)=>!Number.isInteger(v)||!deliveries[i].options[v])
+    if(bad>=0)return reject('invalid style at ball '+(bad+1)+' (expected 0 to 3)')
+    const insight=index(positional?values[n]:result.insight)
+    if(Number.isInteger(insight)&&analysis[insight])select(analysis[insight])
     return picks.map((v,i)=>deliveries[i].options[v])
   }
-  if(!result||typeof result!=='object') return []
   if(Number.isInteger(result.insight)&&analysis[result.insight])select(analysis[result.insight])
-  return deliveries.map(({seq,options})=>Number.isInteger(result[seq])?options[result[seq]]:undefined)
+  const texts=deliveries.map(({seq,options})=>{
+    const v=index(result[seq])
+    return Number.isInteger(v)?options[v]:undefined
+  })
+  const count=texts.filter(Boolean).length
+  if(count<n)report('valid sequence choices: '+count+' of '+n)
+  return texts
 }
 
 export function recapData(history){

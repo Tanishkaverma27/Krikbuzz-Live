@@ -5,19 +5,26 @@ function client(url,key,model,groq,request){
   return async (instruction,data)=>{
     // Keep the small fallback's task positional. Render all facts on the server.
     const liquidBatch=liquid && Array.isArray(data.deliveries)
+    let response_format
     if(liquidBatch){
       const {deliveries,analysis}=data
       const outcomes=deliveries.map(d=>d.outcome)
-      instruction='Choose cricket commentary styles in ball order. 0=brief, 1=descriptive, 2=emphatic, 3=score update. Return only a JSON array. Give one integer for each of the '+outcomes.length+' balls.'
+      const properties={styles:{type:'array',items:{type:'integer',enum:[0,1,2,3]},
+        minItems:outcomes.length,maxItems:outcomes.length}}
+      instruction='Reply with one JSON object. Its "styles" array must contain exactly '+outcomes.length+
+        ' integers in ball order, including repeated balls. Choose a style for each ball: 0 brief, 1 descriptive, 2 emphatic, 3 score update. Do not copy run totals.'
       data={outcomes}
       if(analysis?.length){
-        instruction+=' Append one extra integer for the best insight (0 to '+(analysis.length-1)+').'
+        instruction+=' Put the best insight index in a separate "insight" field (0 to '+(analysis.length-1)+').'
         data.insights=analysis
+        properties.insight={type:'integer',enum:analysis.map((_,i)=>i)}
       }
+      response_format={type:'json_schema',json_schema:{name:'commentary',strict:true,
+        schema:{type:'object',properties,required:Object.keys(properties),additionalProperties:false}}}
     }
     const options=groq
       ? {max_completion_tokens:512,reasoning_effort:'low',include_reasoning:false}
-      : liquidBatch?{max_tokens:4096,reasoning:{effort:'minimal'}}
+      : liquidBatch?{max_tokens:4096,reasoning:{effort:'minimal'},response_format}
       : liquid?{max_tokens:2048}
       : {max_tokens:model.startsWith('gemini-')||model==='openrouter/free'||model.endsWith(':free')?512:80}
     const response=await request(url,{

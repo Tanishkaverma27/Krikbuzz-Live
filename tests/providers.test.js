@@ -219,3 +219,34 @@ test('Liquid batch requests constrain reasoning and report only safe counts for 
   await assert.rejects(model('batch',{deliveries:[{outcome:4},{outcome:1}]}),e=>
     e.code==='TRUNCATED'&&e.diagnostic.includes('4096 completion tokens, 4080 reasoning')&&!e.diagnostic.includes('private'))
 })
+
+test('Liquid asks for one style per ball and keeps the optional insight separate',async()=>{
+  const {batchLines}=await import('../server/src/highlights.js')
+  const balls=Array.from({length:6},(_,i)=>({seq:200+i,batter:'Gill',outcome:4}))
+  const call=provider({OPENROUTER_API_KEY:'mock',OPENROUTER_MODEL:'liquid/lfm-3-1.7b:free'},async(_,opts)=>{
+    const {response_format,messages}=JSON.parse(opts.body)
+    const schema=response_format.json_schema.schema
+    assert.equal(schema.properties.styles.minItems,6)
+    assert.equal(schema.properties.styles.maxItems,6)
+    const hasInsight=!!JSON.parse(messages[1].content).insights
+    assert.deepEqual(schema.required,hasInsight?['styles','insight']:['styles'])
+    return success(JSON.stringify({styles:[0,'1',2,0,2,1],...(hasInsight?{insight:1}:{})}))
+  })
+  let insight
+  const texts=await batchLines(balls,call,['first','second'],v=>insight=v)
+  assert.equal(insight,'second')
+  assert.equal(texts.length,6)
+  assert.equal(texts[1],'Gill · A boundary for four!')
+  assert.deepEqual(await batchLines(balls,call),texts)
+})
+test('batch diagnostics describe invalid replies without printing model text',async()=>{
+  const {batchLines}=await import('../server/src/highlights.js')
+  const balls=[{seq:14,outcome:1},{seq:15,outcome:4}]
+  for(const [reply,why] of [['secret',/expected a JSON/],['{"styles":[0]}',/expected 2 styles/],
+    ['{"styles":[1,"secret"]}',/invalid style at ball 2/],['{"styles":[1,4]}',/invalid style/]]){
+    let issue
+    assert.deepEqual(await batchLines(balls,async()=>reply,[],undefined,v=>issue=v),[])
+    assert.match(issue,why)
+    assert.doesNotMatch(issue,/secret/)
+  }
+})

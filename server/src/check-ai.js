@@ -16,7 +16,7 @@ async function check(){
   const call=provider(env,fetch,(name,status)=>console.log('  '+name+' · '+status))
   if(!call&&onlyRouter) throw Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL in .env.')
   if(!call) throw Error('Configure LLM_URL, LLM_MODEL and LLM_API_KEY or GROQ_API_KEY or the OpenRouter key and model in .env.')
-  let error
+  let error,batchIssue
   async function model(...args){
     try{return await call(...args)}
     catch(e){error=e; throw e}
@@ -25,7 +25,7 @@ async function check(){
   const sample=Array.from({length:6},(_,i)=>({...ball,seq:i+1,over:1,overs:i===5?'1.0':'0.'+(i+1),runs:(i+1)*4,wickets:0,runRate:24,target:24}))
   const tests=[
     ['Commentary',async()=> (await commentary(ball,model)).ai],
-    ['Batch commentary',async()=> (await batchLines(sample,model)).filter(Boolean).length===sample.length],
+    ['Batch commentary',async()=> (await batchLines(sample,model,[],undefined,reason=>{batchIssue=reason})).filter(Boolean).length===sample.length],
     ['Innings highlights',async()=> (await recap(sample,model)).ai],
     ['Scorecard Q&A',async()=> (await answer([ball],'Who is the top scorer?',model)).source==='AI assisted'],
     ['Friendly chat',async()=> (await moderate(model,'Great boundary!'))==='ALLOW'],
@@ -33,12 +33,13 @@ async function check(){
   ]
   const selected=batch?tests.slice(1,2):quick?tests.slice(0,1):tests
   for(const [label,run] of selected){
+    batchIssue=null
     error=null
     const ok=await run().catch(()=>false)
     if(ok) console.log('PASS',label)
     else{
       process.exitCode=1
-      const reason=error?.cooldown?'provider cooldown':error?failureLabel(error):'unexpected response'
+      const reason=error?.cooldown?'provider cooldown':error?failureLabel(error):batchIssue||'unexpected response'
       console.error('FAIL',label,reason)
       if(error?.allCooling||error?.status===429){
         if(selected.at(-1)[0]!==label)console.error('STOP No provider ready. Remaining checks skipped.')
