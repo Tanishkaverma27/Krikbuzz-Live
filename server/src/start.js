@@ -1,3 +1,4 @@
+import {provider} from './providers.js'
 import {setServers} from 'node:dns'
 import {openStore} from './store.js'
 import {createHub} from './hub.js'
@@ -13,7 +14,11 @@ async function start(){
     console.log('Using custom DNS for this Node process')
   }
   const store=await openStore(uri)
-  const {server,tick}=createHub(store)
+  const model=provider(process.env,fetch,(name,status)=>{
+    if(status==='background budget reached') console.warn(
+      (name.startsWith('Groq ')?'Groq':'Primary AI')+' commentary budget reached. Interactive requests remain enabled.')
+  })
+  const {server,tick}=createHub(store,model)
   server.on('error',fail)
   await tick()
   console.log(uri?'MongoDB connected · krikbuzz · first write confirmed':'Local JSONL storage · MongoDB not configured')

@@ -62,3 +62,16 @@ test('explicit Groq selection keeps the same endpoint and background cap',async(
   assert.equal(calls,1)
   assert.throws(()=>provider({GROQ_API_KEY:'test',GROQ_MODEL:'wrong'}),/Unsupported/)
 })
+test('background failures distinguish both providers without leaking raw responses',async()=>{
+  const model=provider(env,async url=>url===env.LLM_URL?
+    Response.json({error:'secret text'},{status:429}):
+    Response.json({error:'daily quota secret text'},{status:429}))
+  await assert.rejects(model('commentary',{},{background:true}),e=>{
+    assert.equal(e.diagnostic,'Primary AI HTTP 429 (rate or quota limit) · Groq openai/gpt-oss-20b HTTP 429 (daily quota)')
+    return true
+  })
+})
+test('empty primary reply can fall back without overriding a moderation verdict',async()=>{
+  const model=provider(env,async url=>url===env.LLM_URL?success(''):success('BLOCK'))
+  assert.equal(await moderate(model,'test'),'BLOCK')
+})

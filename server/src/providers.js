@@ -20,10 +20,21 @@ function client(url,key,model,groq,request){
       const limit=/per.?day|daily/i.test(detail)?'daily quota':/per.?minute/i.test(detail)?'minute limit':''
       throw Object.assign(Error('Provider HTTP '+response.status),{status:response.status,retryMs,limit})
     }
-    const content=(await response.json()).choices?.[0]?.message?.content
-    if(typeof content!=='string'||!content.trim()) throw Error('Empty provider response')
+    const content=(await response.json().catch(()=>null))?.choices?.[0]?.message?.content
+    if(typeof content!=='string'||!content.trim()) throw Object.assign(Error('Empty provider response'),{code:'EMPTY_RESPONSE'})
     return content.trim()
   }
+}
+
+export function failureLabel(e){
+  if(e.status===429){
+    const limit=['daily quota','minute limit'].includes(e.limit)?e.limit:'rate or quota limit'
+    return 'HTTP 429 ('+limit+')'
+  }
+  if(Number.isInteger(e.status))return 'HTTP '+e.status
+  if(e.name==='TimeoutError')return 'request timed out'
+  if(e.code==='EMPTY_RESPONSE')return 'empty or invalid response'
+  return 'connection or provider error'
 }
 
 export function provider(env=process.env,request=fetch,report=()=>{}){
@@ -48,15 +59,21 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
   }
   return async (instruction,data,{background=false}={})=>{
     let failure
+    const attempts=[]
     for(const route of routes){
       const remaining=route.until-Date.now()
+      const label=route.groq?route.name:'Primary AI'
       if(remaining>0){
+        attempts.push(label+' on cooldown')
         failure??=Object.assign(Error('Cooldown'),{status:429,cooldown:true,retryMs:remaining})
         continue
       }
       if(background){
-        if(Date.now()-route.window>=86400000){route.window=Date.now();route.used=0}
-        if(route.used>=route.limit) continue
+        if(Date.now()-route.window>=86400000){route.window=Date.now();route.used=0;route.warned=false}
+        if(route.used>=route.limit){
+          if(!route.warned){report(route.name,'background budget reached');route.warned=true}
+          continue
+        }
         route.used++
       }
       try{
@@ -64,11 +81,13 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
         report(route.name,'responded')
         return result
       }catch(e){
-        const reason=e.status?'HTTP '+e.status+(e.limit?' ('+e.limit+')':''):e.name
+        const reason=failureLabel(e)
+        attempts.push(label+' '+reason)
+        e.diagnostic=attempts.join(' · ')
         report(route.name,reason)
         if(e.status===429) route.until=Date.now()+Math.max(60000,e.retryMs||0)
         // Fail over on unavailable services only. Never override an explicit moderation decision.
-        if(e.status!==429 && !(e.status>=500) && e.name!=='TimeoutError' && !(e instanceof TypeError)) throw e
+        if(e.status!==429 && !(e.status>=500) && e.name!=='TimeoutError' && !(e instanceof TypeError) && e.code!=='EMPTY_RESPONSE') throw e
         failure=e
       }
     }
@@ -76,6 +95,7 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
     if(routes.every(r=>r.until>Date.now())){
       failure.retryMs=Math.min(...routes.map(r=>r.until))-Date.now()
     }
+    failure.diagnostic=attempts.join(' · ')
     throw failure
   }
 }

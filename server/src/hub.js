@@ -85,7 +85,7 @@ export function createHub(store,model=provider()) {
       }
       onBall(ball)
       notify(ball)
-      void room.annotate(ball).catch(()=>console.warn("Commentary unavailable"))
+      void room.annotate(ball).catch(()=>console.warn('Commentary processing failed for delivery #'+ball.seq))
     } finally { writing=null }
   }
   return {server,tick}

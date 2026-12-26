@@ -1,3 +1,4 @@
+import {failureLabel} from './providers.js'
 import {pulse} from '../../shared/pulse.js'
 import {reactionFor} from '../../shared/reactions.js'
 import {batchLines,recap} from './highlights.js'
@@ -32,9 +33,21 @@ export function social(app,store,broadcast,auth,model){
     if(!text) return
     Object.assign(ball,{commentary:text,ai:true})
     broadcast({type:'commentary',seq:ball.seq,text,ai:true})
-    await insert('commentary',{_id:ball.seq,text,ai:true})
+    try{await insert('commentary',{_id:ball.seq,text,ai:true})}
+    catch(e){
+      console.warn('Commentary displayed but storage failed for delivery #'+ball.seq+
+        (Number.isInteger(e.code)?' (database code '+e.code+')':''))
+    }
   }
-  const background=(instruction,data)=>guarded(instruction,data,{background:true})
+  async function background(instruction,data){
+    try{return await guarded(instruction,data,{background:true})}
+    catch(error){
+      const cooldown=Math.ceil((pauseUntil-Date.now())/1000)
+      console.warn('Using scorecard commentary · '+(error.diagnostic||failureLabel(error))+
+        (cooldown>0?' · automatic AI paused for '+cooldown+'s':''))
+      return null
+    }
+  }
   async function flush(batch){
     if(batch.length===1){
       const line=await commentary(batch[0],background)
