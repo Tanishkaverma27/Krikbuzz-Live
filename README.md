@@ -2,7 +2,7 @@
 
 **Real-time simulated cricket scores, fan predictions, and AI-assisted match experiences.**
 
-[🌐 Live Demo](https://krikbuzz-live-sd1d.onrender.com) · [💻 Source Code](https://github.com/Tanishkaverma27/Krikbuzz-Live)
+[🌐 Live Demo](https://krikbuzz-live-sd1d.onrender.com) ·  [💻 GitHub Repository](https://github.com/Tanishkaverma27/Krikbuzz-Live)
 
 > **Note:** Krikbuzz Live uses simulated cricket matches, not official live match feeds.
 
