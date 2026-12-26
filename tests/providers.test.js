@@ -75,3 +75,26 @@ test('empty primary reply can fall back without overriding a moderation verdict'
   const model=provider(env,async url=>url===env.LLM_URL?success(''):success('BLOCK'))
   assert.equal(await moderate(model,'test'),'BLOCK')
 })
+
+test('OpenRouter remains available to chat after two background quota errors',async()=>{
+  const calls=[]
+  const model=provider({...env,OPENROUTER_API_KEY:'three',OPENROUTER_MODEL:'vendor/model'},async(url,opts)=>{
+    calls.push(url)
+    if(calls.length<=2)return new Response('',{status:429})
+    assert.equal(url,'https://openrouter.ai/api/v1/chat/completions')
+    assert.equal(opts.headers.Authorization,'Bearer three')
+    assert.equal(JSON.parse(opts.body).model,'vendor/model')
+    return success('BLOCK')
+  })
+  assert.equal(await model('commentary',{},{background:true}),null)
+  assert.equal(calls.length,2)
+  assert.equal(await moderate(model,'test'),'BLOCK')
+  assert.equal(calls.length,3)
+})
+test('OpenRouter background requests require an explicit budget',async()=>{
+  const config={OPENROUTER_API_KEY:'three',OPENROUTER_MODEL:'vendor/model',OPENROUTER_COMMENTARY_LIMIT:'1'}
+  const model=provider(config,async()=>success('ok'))
+  assert.equal(await model('a',{},{background:true}),'ok')
+  assert.equal(await model('a',{},{background:true}),null)
+  assert.throws(()=>provider({...config,OPENROUTER_MODEL:''}),/Configure both/)
+})

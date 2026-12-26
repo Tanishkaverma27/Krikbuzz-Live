@@ -10,7 +10,7 @@ import {deliver} from './score.js'
 function cursor(value='0') {
   return /^\d+$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : -1
 }
-export function createHub(store,model=provider()) {
+export function createHub(store,model=provider(),{pauseWhenEmpty=false}={}) {
   const {history,save}=store
   const app = express()
   const server = createServer(app)
@@ -85,7 +85,7 @@ export function createHub(store,model=provider()) {
       }
       onBall(ball)
       notify(ball)
-      void room.annotate(ball).catch(()=>console.warn('Commentary processing failed for delivery #'+ball.seq))
+      void room.annotate(ball,pauseWhenEmpty&&count()===0).catch(()=>console.warn('Commentary processing failed for delivery #'+ball.seq))
     } finally { writing=null }
   }
   return {server,tick}

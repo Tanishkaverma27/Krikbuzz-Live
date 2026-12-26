@@ -16,9 +16,9 @@ async function start(){
   const store=await openStore(uri)
   const model=provider(process.env,fetch,(name,status)=>{
     if(status==='background budget reached') console.warn(
-      (name.startsWith('Groq ')?'Groq':'Primary AI')+' commentary budget reached. Interactive requests remain enabled.')
+      (name.startsWith('OpenRouter ')?'OpenRouter':name.startsWith('Groq ')?'Groq':'Primary AI')+' commentary budget reached. Interactive requests remain enabled.')
   })
-  const {server,tick}=createHub(store,model)
+  const {server,tick}=createHub(store,model,{pauseWhenEmpty:process.env.NODE_ENV!=='production'})
   server.on('error',fail)
   await tick()
   console.log(uri?'MongoDB connected · krikbuzz · first write confirmed':'Local JSONL storage · MongoDB not configured')

@@ -41,18 +41,23 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
   const {LLM_URL,LLM_MODEL,LLM_API_KEY,GROQ_API_KEY}=env
   const routes=[]
   if(LLM_URL&&LLM_MODEL&&LLM_API_KEY){
-    routes.push({name:LLM_MODEL,call:client(LLM_URL,LLM_API_KEY,LLM_MODEL,false,request)})
+    routes.push({name:LLM_MODEL,label:'Primary AI',budget:env.LLM_COMMENTARY_LIMIT??400,call:client(LLM_URL,LLM_API_KEY,LLM_MODEL,false,request)})
   }
   if(GROQ_API_KEY){
     const model=env.GROQ_MODEL?.trim()||'openai/gpt-oss-20b'
     if(!['openai/gpt-oss-20b','openai/gpt-oss-120b'].includes(model)) throw Error('Unsupported GROQ_MODEL')
-    routes.push({name:'Groq '+model,groq:true,call:client('https://api.groq.com/openai/v1/chat/completions',
+    routes.push({name:'Groq '+model,budget:env.GROQ_COMMENTARY_LIMIT??60,call:client('https://api.groq.com/openai/v1/chat/completions',
       GROQ_API_KEY,model,true,request)})
+  }
+  const key=env.OPENROUTER_API_KEY?.trim(), model=env.OPENROUTER_MODEL?.trim()
+  if(Boolean(key)!==Boolean(model)) throw Error('Configure both OPENROUTER_API_KEY and OPENROUTER_MODEL')
+  if(key){
+    routes.push({name:'OpenRouter '+model,budget:env.OPENROUTER_COMMENTARY_LIMIT??0,
+      call:client('https://openrouter.ai/api/v1/chat/completions',key,model,false,request)})
   }
   if(!routes.length) return null
   for(const route of routes){
-    const isBackup=route.groq
-    route.limit=Number(isBackup?env.GROQ_COMMENTARY_LIMIT??60:env.LLM_COMMENTARY_LIMIT??400)
+    route.limit=Number(route.budget)
     if(!Number.isSafeInteger(route.limit)||route.limit<0) throw Error('Invalid commentary limit')
     route.window=Date.now()
     route.used=0
@@ -62,7 +67,7 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
     const attempts=[]
     for(const route of routes){
       const remaining=route.until-Date.now()
-      const label=route.groq?route.name:'Primary AI'
+      const label=route.label??route.name
       if(remaining>0){
         attempts.push(label+' on cooldown')
         failure??=Object.assign(Error('Cooldown'),{status:429,cooldown:true,retryMs:remaining})
@@ -85,7 +90,7 @@ export function provider(env=process.env,request=fetch,report=()=>{}){
         attempts.push(label+' '+reason)
         e.diagnostic=attempts.join(' · ')
         report(route.name,reason)
-        if(e.status===429) route.until=Date.now()+Math.max(60000,e.retryMs||0)
+        if(e.status===429) route.until=Date.now()+Math.max(60000,e.retryMs||(e.limit==='daily quota'?900000:0))
         // Fail over on unavailable services only. Never override an explicit moderation decision.
         if(e.status!==429 && !(e.status>=500) && e.name!=='TimeoutError' && !(e instanceof TypeError) && e.code!=='EMPTY_RESPONSE') throw e
         failure=e

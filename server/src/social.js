@@ -63,8 +63,8 @@ export function social(app,store,broadcast,auth,model){
     })
     await Promise.all(batch.map((ball,i)=>publish(ball,texts[i])))
   }
-  async function finish(ball){
-    const summary=await recap(history,!model||Date.now()<pauseUntil?null:background)
+  async function finish(ball,idle){
+    const summary=await recap(history,idle||!model||Date.now()<pauseUntil?null:background)
     const item={...summary,game:ball.game,innings:ball.innings,seq:ball.seq}
     ball.summary=item
     broadcast({type:'summary',item})
@@ -150,9 +150,9 @@ export function social(app,store,broadcast,auth,model){
       }
       socket.send(JSON.stringify({type:'snapshot',initial,viewers,summaries,messages:chat.slice(-50),configured:Boolean(model),seq:history.length}))
     },
-    async annotate(ball){
-      if(ball.ended) void finish(ball).catch(()=>console.warn('Summary unavailable'))
-      if(!model||Date.now()<pauseUntil){pending=[];return}
+    async annotate(ball,idle=false){
+      if(ball.ended) void finish(ball,idle).catch(()=>console.warn('Summary unavailable'))
+      if(idle||!model||Date.now()<pauseUntil){pending=[];first=true;return}
       pending.push(ball)
       if(!first&&!ball.ended&&pending.length<6) return
       first=false

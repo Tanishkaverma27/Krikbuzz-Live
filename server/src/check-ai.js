@@ -4,7 +4,7 @@ import {answer,commentary} from './match.js'
 
 async function check(){
   const call=provider(process.env,fetch,(name,status)=>console.log('  '+name+' · '+status))
-  if(!call) throw Error('Configure LLM_URL, LLM_MODEL and LLM_API_KEY or GROQ_API_KEY in .env.')
+  if(!call) throw Error('Configure LLM_URL, LLM_MODEL and LLM_API_KEY or GROQ_API_KEY or the OpenRouter key and model in .env.')
   let error
   async function model(...args){
     try{return await call(...args)}

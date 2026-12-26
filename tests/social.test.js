@@ -265,3 +265,23 @@ test('field questions follow the live pair and bowling changes across innings',a
   assert.match((await f.ask('Who is fielding?')).answer,/Gill is on strike.*Sharma.*Australia are fielding.*Starc/)
   for(const q of ['Who is on the field tomorrow?', 'Who is at slip?']) assert.match((await f.ask(q)).answer,/I can only/)
 })
+
+test('local idle simulator keeps scoring and resumes AI on the next watched ball',async t=>{
+  const history=[]
+  let calls=0
+  const {server,tick}=createHub({history,save:async()=>{}},async()=>{calls++;return 'invalid'},{pauseWhenEmpty:true})
+  server.listen(0,'127.0.0.1')
+  await once(server,'listening')
+  t.after(()=>server.close())
+  for(let i=0;i<10;i++)await tick('W')
+  assert.equal(calls,0)
+  assert.equal(history.length,10)
+  assert.ok(history.at(-1).commentary)
+  const ws=new WebSocket('ws://127.0.0.1:'+server.address().port+'/ws?matchId=demo')
+  t.after(()=>ws.terminate())
+  await once(ws,'open')
+  await tick(0)
+  assert.equal(calls,1)
+  await tick(1)
+  assert.equal(calls,3) // Winning run triggers both commentary and the innings recap.
+})

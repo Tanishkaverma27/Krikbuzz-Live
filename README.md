@@ -75,3 +75,9 @@ Set GROQ_API_KEY only if you want to send match questions, delivery facts and ch
 
 ### AI quota diagnostics
 GROQ_MODEL is optional and defaults to openai/gpt-oss-20b. If your Groq account has capacity for openai/gpt-oss-120b, set GROQ_MODEL=openai/gpt-oss-120b to select it instead. This uses the same endpoint and key. Check the account's actual limits and pricing first. A different model does not guarantee fresh quota. Run npm run check:ai once with the simulator stopped. The check stops on an exhausted provider chain and reports a suggested retry delay when available. Set GROQ_COMMENTARY_LIMIT=0 to reserve Groq for interactive questions and chat while testing. This disables automatic Groq highlights and commentary, so use a sufficient allowance for live evaluation.
+
+### Conserving AI quota
+
+Local npm start skips automatic AI calls when no match WebSocket is connected. Balls, scorecard lines and factual recaps continue. The first new ball after an idle period requests commentary immediately. Set NODE_ENV=production on the host so unattended matches also request AI commentary. A daily 429 without a usable retry header pauses that provider for 15 minutes before another attempt. Only the provider controls the quota reset.
+
+Optional third route after the primary and Groq: set both OPENROUTER_API_KEY and OPENROUTER_MODEL (an enabled chat model slug from https://openrouter.ai/models) in the server environment. This can send questions, verified answers and chat text to OpenRouter and its model providers and may incur costs. OPENROUTER_COMMENTARY_LIMIT defaults to 0 to reserve the route for interactive requests. Set a positive 24-hour process budget to allow automatic commentary and summaries there too. The synthetic check uses interactive calls even when automatic calls are disabled. Leave both credentials blank to disable this route.
