@@ -4,6 +4,7 @@
   "description": "",
   "scripts": {
     "test": "node --test",
+    "check:ai": "node --env-file-if-exists=.env server/src/check-ai.js",
     "build": "vite build",
     "start": "node --env-file-if-exists=.env server/src/start.js"
   },

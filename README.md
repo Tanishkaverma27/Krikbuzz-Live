@@ -39,3 +39,5 @@ The server sends only the relevant ball and allowed phrases, the supported quest
 
 ## Scaling
 The first constraints are socket buffers, outbound bandwidth and repeated full-history replay. Before large-scale deployment, page replay from indexed storage, bound slow-client queues and resume from the last delivered seq. Use one fenced simulator writer and multiple Redis-connected hubs. Subscribe before reading a high-water mark, replay through that mark and drain buffered events in sequence, dropping duplicates. Recover gaps from MongoDB. Budget LLM calls per delivery, independent of spectator count.
+
+Run `npm run check:ai` before starting the server. This makes up to four calls using synthetic match and chat data, without creating accounts or storing messages. A missing configuration exits before contacting the provider. An HTTP 429 means the provider is rate limiting requests. Passing this check does not guarantee enough quota for the always-live simulator.
