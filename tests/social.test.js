@@ -248,3 +248,20 @@ test('earlier batters include non-strikers and exclude unplayed batters and past
   assert.match((await f.ask('Who played first?')).answer,/Australia/)
   assert.match((await f.ask('Who played earlier yesterday?')).answer,/only answer/)
 })
+
+test('field questions follow the live pair and bowling changes across innings',async t=>{
+  const f=await fixture(t,null)
+  await f.tick(1)
+  for(const q of ['who is on feild?', 'who is on field?', 'Who’s on the field right now?']){
+    assert.match((await f.ask(q)).answer,/Marsh is on strike.*Head.*India are fielding.*Bumrah/)
+  }
+  for(const x of [0,0,0,0,'Wd','Nb']) await f.tick(x)
+  assert.match((await f.ask('Who is bowling?')).answer,/Bumrah/)
+  await f.tick(0)
+  assert.match((await f.ask('Which players are on the pitch?')).answer,/Head is on strike.*Marsh.*Siraj/)
+  for(let i=0;i<10;i++) await f.tick('W')
+  assert.match((await f.ask('Who is on the field?')).answer,/innings has ended/)
+  await f.tick(0)
+  assert.match((await f.ask('Who is fielding?')).answer,/Gill is on strike.*Sharma.*Australia are fielding.*Starc/)
+  for(const q of ['Who is on the field tomorrow?', 'Who is at slip?']) assert.match((await f.ask(q)).answer,/I can only/)
+})

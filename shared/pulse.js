@@ -1,5 +1,5 @@
 import {deliveryRuns,names} from './facts.js'
-import {figures,bowler} from './stats.js'
+import {figures,currentBowler} from './stats.js'
 
 // History is chronological. Compare up to five overs of form to the chase or first-innings benchmark.
 export function pulse(history){
@@ -31,7 +31,7 @@ export function crease(balls){
   const b=balls.at(-1)
   if(b.ended)return null
   const {bat,bowl}=figures(balls)
-  const current=bowler({team:b.team,over:Math.floor(b.legal/6)+1})
+  const current=currentBowler(b)
   const pair=b.pair.map(i=>{
     const name=names[b.team][i]
     return bat.find(x=>x.name===name)??{name,r:0,b:0}

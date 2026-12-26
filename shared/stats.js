@@ -3,6 +3,7 @@ const attack={
   IND:['Starc','Hazlewood','Cummins','Zampa','Maxwell']
 }
 export const bowler=b=>attack[b.team][(b.over-1)%5]
+export const currentBowler=b=>bowler({team:b.team,over:Math.floor(b.legal/6)+1})
 export const overs=n=>Math.floor(n/6)+'.'+n%6
 export function figures(balls){
   const bat=new Map(),bowl=new Map()

@@ -26,6 +26,7 @@ const patterns={
   required:/^(?:what (?:is|s) )?(?:the )?(?:required run rate|asking rate|rrr)$/,
 
   batting:/^(?:who|which team|which batters|which batsmen)(?: is| are| s)? (?:currently )?(?:batting|on strike|at the crease)(?: right now| now| currently)?$/,
+  field:/^(?:(?:who|which players?|which team)(?: is| are| s)? (?:currently )?(?:(?:on|in) (?:the )?(?:field|pitch|ground)|fielding|bowling|(?:the )?(?:current )?bowler)|current bowler)(?: right now| now| currently)?$/,
   teams:/^(?:(?:which|what) (?:match|game)(?: (?:is|s))?(?: (?:happening|going on|being played|on|live|playing|running|this))?|(?:who|which teams?|what teams?)(?: is| are| s)? (?:playing|batting|bowling|fielding)(?: against (?:whom|who))?|(?:who|which teams?) (?:is|are) (?:in|playing in) (?:this|the) match|(?:tell me )?about (?:this|the) match|match details|teams)(?: right now| now| currently| today)?$/,
   top:/^(?:who (?:is |was |s )?(?:the )?)?(?:top (?:run )?scorer|highest (?:run )?scorer|leading run scorer|scored the most runs|has the most runs)(?: so far)?$/,
   score:/^(?:(?:what is|what s|show|tell me) )?(?:the )?(?:current |live |match )?score(?: now)?$/,
@@ -40,7 +41,7 @@ const patterns={
 export async function answer(history,question,model){
   const latest=history.at(-1)
   if(!latest) return {answer:'Waiting for the first delivery.'}
-  const q=question.toLowerCase().replace(/\b(?:happing|happning|hapenning|happining|hapening)\b/g,'happening').replace(/\bcurrently (playing|happening|batting|bowling)\b/g,'$1').replace(/\bwhos\b/g,'who is').replace(/[?’'!,.-]/g,' ').replace(/\s+/g,' ').trim()
+  const q=question.toLowerCase().replace(/\b(?:feild|fiedl|feld|fild|filed)(ing)?\b/g,'field$1').replace(/\b(?:happing|happning|hapenning|happining|hapening)\b/g,'happening').replace(/\bcurrently (playing|happening|batting|bowling)\b/g,'$1').replace(/\bwhos\b/g,'who is').replace(/[?’'!,.-]/g,' ').replace(/\s+/g,' ').trim()
   const intent=Object.keys(patterns).find(k=>patterns[k].test(q))
   if(!intent) return {answer:refusal}
   const fact=matchFact(history,intent)

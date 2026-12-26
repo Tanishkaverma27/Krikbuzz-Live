@@ -1,4 +1,4 @@
-import {figures} from './stats.js'
+import {figures,currentBowler} from './stats.js'
 export const names={
   IND:['Gill','Sharma','Kohli','Iyer','Rahul','Pandya','Jadeja','Patel','Kuldeep','Bumrah','Siraj'],
   AUS:['Head','Marsh','Smith','Labuschagne','Maxwell','Carey','Green','Cummins','Starc','Zampa','Hazlewood']
@@ -26,6 +26,12 @@ export function matchFact(history,intent){
   const b=latest
   let fact
   switch(intent){
+    case 'field':{
+      if(b.ended) return 'The innings has ended. There are no active batters or bowler.'
+      const [striker,partner]=b.pair.map(i=>names[b.team][i])
+      const fielding=b.team==='AUS'?'India':'Australia'
+      return striker+' is on strike and '+partner+' is at the non-striker’s end. '+fielding+' are fielding, with '+currentBowler(b)+' bowling.'
+    }
     case 'earlier':{
       // A non-striker can appear at the crease without facing a delivery.
       return [1,2].map(n=>{
