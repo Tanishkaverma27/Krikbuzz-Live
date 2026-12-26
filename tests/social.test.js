@@ -121,3 +121,42 @@ test('identical events reuse a verified commentary line',async t=>{
   }
   assert.equal(calls,1)
 })
+
+test('after a quota error only exact, previously approved chat can be repeated',async t=>{
+  let calls=0
+  const f=await fixture(t,async()=>{
+    if(++calls===1) return 'ALLOW'
+    throw Object.assign(new Error(),{status:429,retryMs:120000})
+  })
+  await f.login()
+  assert.equal((await f.chat('heloo')).status,200)
+  const limited=await f.chat('Nice hit')
+  assert.equal(limited.status,503)
+  assert.ok(Number(limited.headers.get('retry-after'))>110)
+  assert.equal((await f.chat('heloo')).status,200)
+  assert.equal((await f.chat('heloo other text')).status,503)
+  assert.equal((await f.chat('idiot')).status,422)
+  await f.tick(4)
+  assert.match((await f.ask('Score?')).answer,/4\/0/)
+  assert.equal(calls,2)
+  assert.equal(f.store.chat.length,2)
+})
+
+test('commentary budget reuses the outcome for a different batter without stale names',{timeout:5000},async t=>{
+  let calls=0
+  const f=await fixture(t,async()=>{calls++;return 'Head · Six!'})
+  function wait(seq){
+    return new Promise(resolve=>f.socket.on('message',m=>{
+      const evt=JSON.parse(m)
+      if(evt.type==='commentary'&&evt.seq===seq) resolve(evt.text)
+    }))
+  }
+  const first=wait(1)
+  await f.tick(6)
+  await first
+  await f.tick(1)
+  const second=wait(3)
+  await f.tick(6)
+  assert.equal(await second,'Marsh · Six!')
+  assert.equal(calls,1)
+})

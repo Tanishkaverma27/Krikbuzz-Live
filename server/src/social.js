@@ -1,3 +1,4 @@
+import {lines} from '../../shared/facts.js'
 import {randomUUID} from 'node:crypto'
 import {answer,commentary,players} from './match.js'
 
@@ -13,7 +14,11 @@ export function provider(){
         {role:'system',content:instruction},{role:'user',content:JSON.stringify(data)}
       ]})
     })
-    if(!response.ok) throw Object.assign(Error('Provider HTTP '+response.status),{status:response.status})
+    if(!response.ok){
+      const retry=response.headers.get('retry-after')
+      const retryMs=retry && /^\d+$/.test(retry)?Number(retry)*1000:Date.parse(retry)-Date.now()
+      throw Object.assign(Error('Provider HTTP '+response.status),{status:response.status,retryMs})
+    }
     return (await response.json()).choices[0].message.content.trim()
   }
 }
@@ -25,7 +30,7 @@ export async function moderate(model,text){
 }
 
 function moderationFailure(error){
-  if(error?.status===429) return 'AI provider rate or quota limit reached. Try again later.'
+  if(error?.status===429) return 'AI provider rate or quota limit reached. Message not sent. Wait at least a minute before retrying.'
   if([401,403].includes(error?.status)) return 'AI provider denied access. Check the server API key and permissions.'
   if(error?.status===404) return 'AI model or endpoint not found. Check the server configuration.'
   if(error?.name==='TimeoutError') return 'Moderation timed out. Try again.'
@@ -39,18 +44,31 @@ export function social(app,store,broadcast,auth,model){
   for(let i=0;i<history.length;i++) history[i]=players(history[i],history[i-1])
   const path='/api/matches/demo'
   const rates=new Map()
-  // Only reuse verified lines for identical inputs to the commentary model.
-  const cache=new Map()
-  const lineKey=b=>JSON.stringify([b.team,b.batter,b.outcome])
-  for(const b of history) if(b.ai && b.commentary) cache.set(lineKey(b),b.commentary)
-  let pauseUntil=0
-  const background=async (...args)=>{
-    try{return await model(...args)}
-    catch(e){
-      pauseUntil=Date.now()+(e.status===429?60000:10000)
-      throw e
+  // Save only verified outcome phrases. Always bind names from the current delivery.
+  const phrases=new Map()
+  function rememberLine(b,text){
+    for(const phrase of lines[b.outcome]||[]){
+      if(text===b.batter+' · '+phrase || text===b.team+' — '+phrase){
+        phrases.set(b.outcome,phrase)
+        return
+      }
     }
   }
+  for(const b of history) if(b.ai) rememberLine(b,b.commentary)
+  const approved=new Map()
+  let nextBackground=0, pauseUntil=0, quotaUntil=0
+  const guarded=model && (async (...args)=>{
+    if(Date.now()<quotaUntil) throw Object.assign(Error('Quota cooldown'),{status:429})
+    try{return await model(...args)}
+    catch(e){
+      if(e.status===429){
+        quotaUntil=Math.max(quotaUntil,Date.now()+Math.max(60000,e.retryMs||0))
+        // Give chat the first chance after a rate limit.
+        pauseUntil=quotaUntil+60000
+      }
+      throw e
+    }
+  })
   function limited(key,limit){
     const now=Date.now()
     const active=(rates.get(key)||[]).filter(t=>now-t<10000)
@@ -66,21 +84,23 @@ export function social(app,store,broadcast,auth,model){
     if(limited('chat:'+req.user.id,5)) return res.status(429).json({error:'Five messages per ten seconds. Try again shortly.'})
     const blocked=()=>res.status(422).json({error:'Keep the conversation respectful.'})
     if(/\b(idiot[s]?|moron[s]?|stupid|loser[s]?|fuck\w*|shit\w*|asshole[s]?|bitch\w*|kill yourself|go die|chutiya|madarchod)\b/i.test(text.normalize('NFKC'))) return blocked()
-    if(model){
+    if(model && !(approved.get(text)>Date.now())){
       let verdict,failure
       for(let attempt=0;attempt<2;attempt++){
-        try{verdict=await moderate(model,text);failure=null}
+        try{verdict=await moderate(guarded,text);failure=null}
         catch(e){failure=e}
         if(verdict || (failure?.status && failure.status<500)) break
       }
       if(verdict==='BLOCK') return blocked()
       if(verdict!=='ALLOW'){
-        if(failure?.status===429) pauseUntil=Date.now()+60000
+        if(failure?.status===429) res.set('Retry-After',String(Math.max(1,Math.ceil((quotaUntil-Date.now())/1000))))
         const error=moderationFailure(failure)
         console.warn('Chat held:',error)
         return res.status(503).json({error})
       }
-    }else if(process.env.NODE_ENV==='production'){
+      if(approved.size>=500) approved.delete(approved.keys().next().value)
+      approved.set(text,Date.now()+600000)
+    }else if(!model && process.env.NODE_ENV==='production'){
       return res.status(503).json({error:'AI moderation is not configured.'})
     }
     const message={id:randomUUID(),matchId:'demo',name:req.user.name,text,time:Date.now()}
@@ -94,18 +114,20 @@ export function social(app,store,broadcast,auth,model){
     const question=clean(req.body?.question)
     if(!question||question.length>240) return res.status(400).json({error:'Use 1–240 characters.'})
     if(limited('ask:'+req.ip,10)) return res.status(429).json({error:'Try again shortly.'})
-    res.json(await answer(history,question,model))
+    res.json(await answer(history,question,guarded))
   })
   return {
     snapshot(socket){
       socket.send(JSON.stringify({type:'snapshot',messages:chat.slice(-50),configured:Boolean(model),seq:history.length}))
     },
     async annotate(ball){
-      const key=lineKey(ball)
-      const saved=cache.get(key)
-      if(!saved && Date.now()<pauseUntil) return
-      const line=saved?{text:saved,ai:true}:await commentary(ball,background)
-      if(line.ai) cache.set(key,line.text)
+      const saved=phrases.get(ball.outcome)
+      if(!saved){
+        if(Date.now()<Math.max(nextBackground,pauseUntil)) return
+        nextBackground=Date.now()+30000
+      }
+      const line=saved?{text:ball.batter+' · '+saved,ai:true}:await commentary(ball,guarded)
+      if(line.ai && !saved) rememberLine(ball,line.text)
       Object.assign(ball,{commentary:line.text,ai:line.ai})
       broadcast({type:'commentary',seq:ball.seq,...line})
       if(line.ai) await insert('commentary',{_id:ball.seq,...line})

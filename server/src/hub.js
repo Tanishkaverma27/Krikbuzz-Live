@@ -45,6 +45,7 @@ export function createHub(store,model=provider()) {
     try {
       const ball=players(deliver(history.at(-1),outcome),history.at(-1))
       ball.commentary=describe(ball)
+      ball.ai=false
       ball.next=nextOver(ball)
       writing=ball
       await save(ball)
