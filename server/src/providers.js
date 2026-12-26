@@ -3,6 +3,17 @@ function client(url,key,model,groq,request){
   if(new URL(url).protocol!=='https:') throw Error('LLM_URL must use HTTPS')
   const liquid=model==='liquid/lfm-3-1.7b:free'
   return async (instruction,data)=>{
+    // Keep the small fallback's task positional. Render all facts on the server.
+    if(liquid && Array.isArray(data.deliveries)){
+      const {deliveries,analysis}=data
+      const outcomes=deliveries.map(d=>d.outcome)
+      instruction='Choose cricket commentary styles in ball order. 0=brief, 1=descriptive, 2=emphatic, 3=score update. Return only a JSON array. Give one integer for each of the '+outcomes.length+' balls.'
+      data={outcomes}
+      if(analysis?.length){
+        instruction+=' Append one extra integer for the best insight (0 to '+(analysis.length-1)+').'
+        data.insights=analysis
+      }
+    }
     const options=groq
       ? {max_completion_tokens:512,reasoning_effort:'low',include_reasoning:false}
       : liquid?{max_tokens:2048}

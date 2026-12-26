@@ -7,6 +7,8 @@ async function check(){
   const onlyRouter=process.argv.includes('--openrouter')
   const {OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_FALLBACK_MODEL}=process.env
   const quick=process.argv.includes('--quick')
+  const batch=process.argv.includes('--batch')
+  if(batch&&quick)throw Error('Choose either --quick or --batch')
   const env=onlyRouter?{OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_FALLBACK_MODEL}:process.env
   const call=provider(env,fetch,(name,status)=>console.log('  '+name+' · '+status))
   if(!call&&onlyRouter) throw Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL in .env.')
@@ -26,7 +28,8 @@ async function check(){
     ['Friendly chat',async()=> (await moderate(model,'Great boundary!'))==='ALLOW'],
     ['Abusive chat',async()=> (await moderate(model,'You are a pathetic idiot!'))==='BLOCK']
   ]
-  for(const [label,run] of (quick?tests.slice(0,1):tests)){
+  const selected=batch?tests.slice(1,2):quick?tests.slice(0,1):tests
+  for(const [label,run] of selected){
     error=null
     const ok=await run().catch(()=>false)
     if(ok) console.log('PASS',label)
@@ -35,7 +38,7 @@ async function check(){
       const reason=error?.cooldown?'provider cooldown':error?failureLabel(error):'unexpected response'
       console.error('FAIL',label,reason)
       if(error?.allCooling||error?.status===429){
-        if(!quick)console.error('STOP No provider ready. Remaining checks skipped.')
+        if(selected.at(-1)[0]!==label)console.error('STOP No provider ready. Remaining checks skipped.')
         if(error.retryMs>0)console.error('Earliest suggested retry in seconds:',Math.ceil(error.retryMs/1000))
         break
       }

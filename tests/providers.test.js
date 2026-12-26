@@ -170,3 +170,34 @@ test('Gemma throttling and Liquid truncation preserve the final cause and earlie
   await assert.rejects(moderate(model,'test'),e=>e.code==='TRUNCATED'&&e.allCooling&&e.retryMs>0&&e.retryMs<=30000)
   assert.deepEqual(calls,[512,2048])
 })
+
+test('Liquid receives compact outcomes and its choices stay aligned with live balls',async()=>{
+  const {batchLines}=await import('../server/src/highlights.js')
+  const outcomes=[4,'Wd',4,0,'W',6]
+  const balls=outcomes.map((outcome,i)=>({seq:900+i,outcome,batter:i<5?'Gill':'Kohli',team:'IND',runs:9,wickets:0,overs:'0.3'}))
+  const config={...pair,OPENROUTER_FALLBACK_MODEL:'liquid/lfm-3-1.7b:free'}
+  const requests=[]
+  const model=provider(config,async(_,opts)=>{
+    const {messages}=JSON.parse(opts.body)
+    requests.push(JSON.parse(messages[1].content))
+    if(requests.length===1)return new Response('',{status:429})
+    return success(requests.length===2?'[0,1,3,0,2,1,1]':'[0,1,3,0,2,1]')
+  })
+  let insight
+  const lines=await batchLines(balls,model,['first','second'],x=>insight=x)
+  assert.equal(lines.length,6)
+  assert.equal(lines[0],'Gill · Four!')
+  assert.match(lines[2],/IND 9\/0/)
+  assert.equal(lines[5],'Kohli · Six runs!')
+  assert.equal(insight,'second')
+  assert.deepEqual(await batchLines(balls,model),lines)
+  assert.ok(requests[0].deliveries[0].options)
+  assert.deepEqual(requests.slice(1),[{outcomes,insights:['first','second']},{outcomes}])
+})
+test('malformed positional replies cannot shift or invent ball commentary',async()=>{
+  const {batchLines}=await import('../server/src/highlights.js')
+  const balls=[{seq:12,batter:'Gill',outcome:1},{seq:13,batter:'Gill',outcome:4}]
+  for(const reply of ['[1]','[1,2,3]','[0,999]','[0,"invented"]','[1,2']){
+    assert.deepEqual(await batchLines(balls,async()=>reply),[])
+  }
+})

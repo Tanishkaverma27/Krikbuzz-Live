@@ -15,7 +15,15 @@ export async function batchLines(balls,model,analysis=[],select=()=>{}){
     ]
   }))
   const result=parse(await model('Act as a cricket commentator. For each delivery choose the most engaging accurate commentary from its own options. Vary the wording. Return only a JSON object mapping each seq to its zero-based option index (0 to 3). If analysis is nonempty, include a key named insight with the index of the most informative supplied analysis (0 to 2).',{deliveries,analysis}))
-  if(!result||Array.isArray(result)||typeof result!=='object') return []
+  if(Array.isArray(result)){
+    const n=deliveries.length
+    if(result.length!==n && !(analysis.length && result.length===n+1))return []
+    const picks=result.slice(0,n)
+    if(!picks.every((v,i)=>Number.isInteger(v)&&deliveries[i].options[v]))return []
+    if(Number.isInteger(result[n])&&analysis[result[n]])select(analysis[result[n]])
+    return picks.map((v,i)=>deliveries[i].options[v])
+  }
+  if(!result||typeof result!=='object') return []
   if(Number.isInteger(result.insight)&&analysis[result.insight])select(analysis[result.insight])
   return deliveries.map(({seq,options})=>Number.isInteger(result[seq])?options[result[seq]]:undefined)
 }
