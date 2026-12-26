@@ -1,0 +1,66 @@
+// Keep credentials scoped to their own endpoint. Never log bodies or keys.
+function client(url,key,model,groq,request){
+  if(new URL(url).protocol!=='https:') throw Error('LLM_URL must use HTTPS')
+  return async (instruction,data)=>{
+    const options=groq
+      ? {max_completion_tokens:512,reasoning_effort:'low',include_reasoning:false}
+      : {max_tokens:model.startsWith('gemini-')?512:80}
+    const response=await request(url,{
+      method:'POST',signal:AbortSignal.timeout(4500),redirect:'error',
+      headers:{Authorization:'Bearer '+key,'Content-Type':'application/json'},
+      body:JSON.stringify({model,...options,messages:[
+        {role:'system',content:instruction},{role:'user',content:JSON.stringify(data)}
+      ]})
+    })
+    if(!response.ok){
+      const retry=response.headers.get('retry-after')
+      const retryMs=retry && /^\d+$/.test(retry)?Number(retry)*1000:Date.parse(retry)-Date.now()
+      const body=await response.json().catch(()=>null)
+      const detail=JSON.stringify(body?.error||'')
+      const limit=/per.?day|daily/i.test(detail)?'daily quota':/per.?minute/i.test(detail)?'minute limit':''
+      throw Object.assign(Error('Provider HTTP '+response.status),{status:response.status,retryMs,limit})
+    }
+    const content=(await response.json()).choices?.[0]?.message?.content
+    if(typeof content!=='string'||!content.trim()) throw Error('Empty provider response')
+    return content.trim()
+  }
+}
+
+export function provider(env=process.env,request=fetch,report=()=>{}){
+  const {LLM_URL,LLM_MODEL,LLM_API_KEY,GROQ_API_KEY}=env
+  const routes=[]
+  if(LLM_URL&&LLM_MODEL&&LLM_API_KEY){
+    routes.push({name:LLM_MODEL,call:client(LLM_URL,LLM_API_KEY,LLM_MODEL,false,request)})
+  }
+  if(GROQ_API_KEY){
+    routes.push({name:'Groq',call:client('https://api.groq.com/openai/v1/chat/completions',
+      GROQ_API_KEY,'openai/gpt-oss-20b',true,request)})
+  }
+  if(!routes.length) return null
+  return async (instruction,data)=>{
+    let failure
+    for(const route of routes){
+      const remaining=route.until-Date.now()
+      if(remaining>0){
+        failure??=Object.assign(Error('Cooldown'),{status:429,cooldown:true,retryMs:remaining})
+        continue
+      }
+      try{
+        const result=await route.call(instruction,data)
+        report(route.name,'responded')
+        return result
+      }catch(e){
+        const reason=e.status?'HTTP '+e.status+(e.limit?' ('+e.limit+')':''):e.name
+        report(route.name,reason)
+        if(e.status===429) route.until=Date.now()+Math.max(60000,e.retryMs||0)
+        // Fail over on unavailable services only. Never override an explicit moderation decision.
+        if(e.status!==429 && !(e.status>=500) && e.name!=='TimeoutError' && !(e instanceof TypeError)) throw e
+        failure=e
+      }
+    }
+    if(routes.every(r=>r.until>Date.now())){
+      failure.retryMs=Math.min(...routes.map(r=>r.until))-Date.now()
+    }
+    throw failure
+  }
+}

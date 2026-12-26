@@ -53,3 +53,6 @@ Use Node 24 from the repository root. Build with `npm ci --include=dev && npm ru
 Set NODE_ENV=production, MONGODB_URI, LLM_API_KEY, LLM_MODEL and LLM_URL in the host's private environment. Production startup requires MongoDB. Use a dedicated database user with readWrite on krikbuzz, and allow the host's outbound addresses in Atlas. Never upload your .env file. The server prints a confirmation after writing its first ball.
 
 On local networks with SRV resolution problems, KRIKBUZZ_DNS in .env can specify a working network DNS resolver for this Node process. Leave it blank on the host. Remove or update the override if you change networks.
+
+### Optional Groq failover
+Set GROQ_API_KEY only if you want to send match questions, delivery facts and chat text to Groq when the primary service is unavailable. Leave the original LLM settings unchanged. Groq uses openai/gpt-oss-20b. Both providers have independent quotas. On HTTP 429 the affected route is paused for at least a minute. A successful primary response, including a moderation block, is final. The backup also handles timeouts, network failures and HTTP 5xx. If neither provider is available, free text still needs moderation. Run npm run check:ai to see which provider responds to each check. Do not commit .env.

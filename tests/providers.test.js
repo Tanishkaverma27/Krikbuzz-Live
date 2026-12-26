@@ -1,0 +1,40 @@
+import {test} from 'node:test'
+import assert from 'node:assert/strict'
+import {provider} from '../server/src/providers.js'
+import {moderate} from '../server/src/social.js'
+const env={LLM_URL:'https://example.org/test',LLM_MODEL:'mock',LLM_API_KEY:'one',GROQ_API_KEY:'two'}
+const success=content=>Response.json({choices:[{message:{content}}]})
+test('primary 429 sends chat to Groq and skips the cooling route on subsequent requests',async()=>{
+  const calls=[]
+  const model=provider(env,async(url,opts)=>{
+    calls.push([new URL(url).host,opts.headers.Authorization])
+    if(url===env.LLM_URL) return new Response('',{status:429})
+    assert.equal(JSON.parse(opts.body).model,'openai/gpt-oss-20b')
+    return success('ALLOW')
+  })
+  assert.equal(await moderate(model,'Hello everyone'),'ALLOW')
+  assert.equal(await moderate(model,'What a match'),'ALLOW')
+  assert.deepEqual(calls,[['example.org','Bearer one'],['api.groq.com','Bearer two'],['api.groq.com','Bearer two']])
+})
+test('a block is final and does not contact a second provider',async()=>{
+  const model=provider(env,async url=>{assert.equal(url,env.LLM_URL);return success('BLOCK')})
+  assert.equal(await moderate(model,'taunt'),'BLOCK')
+})
+test('without optional credentials a quota error stays on the primary',async()=>{
+  let calls=0
+  const model=provider({...env,GROQ_API_KEY:''},async url=>{
+    assert.equal(url,env.LLM_URL)
+    calls++
+    return Response.json({error:{message:'RequestsPerDay'}},{status:429})
+  })
+  await assert.rejects(moderate(model,'hi'),{status:429,limit:'daily quota'})
+  await assert.rejects(moderate(model,'hi'),{status:429,cooldown:true})
+  assert.equal(calls,1)
+})
+test('both providers respect retry headers when exhausted',async()=>{
+  let calls=0
+  const model=provider(env,async()=>{calls++;return new Response('',{status:429,headers:{'Retry-After':'120'}})})
+  await assert.rejects(moderate(model,'hi'),e=>e.status===429&&e.retryMs>110000)
+  await assert.rejects(moderate(model,'hi'),{status:429,cooldown:true})
+  assert.equal(calls,2)
+})

@@ -2,8 +2,8 @@ import {provider,moderate} from './social.js'
 import {answer,commentary} from './match.js'
 
 async function check(){
-  const call=provider()
-  if(!call) throw Error('Set LLM_URL, LLM_MODEL and LLM_API_KEY in .env first.')
+  const call=provider(process.env,fetch,(name,status)=>console.log('  '+name+' · '+status))
+  if(!call) throw Error('Configure LLM_URL, LLM_MODEL and LLM_API_KEY or GROQ_API_KEY in .env.')
   let error
   async function model(...args){
     try{return await call(...args)}
@@ -17,10 +17,14 @@ async function check(){
     ['Abusive chat',async()=> (await moderate(model,'You are a pathetic idiot!'))==='BLOCK']
   ]
   for(const [label,run] of tests){
-    const ok=await run()
-    if(error) throw error
-    if(!ok) throw Error(label+' returned an unexpected response.')
-    console.log('PASS',label)
+    error=null
+    const ok=await run().catch(()=>false)
+    if(ok) console.log('PASS',label)
+    else{
+      process.exitCode=1
+      const reason=error?.cooldown?'provider cooldown':error?.status?'HTTP '+error.status:error?.name||'unexpected response'
+      console.error('FAIL',label,reason)
+    }
   }
 }
 check().catch(e=>{
