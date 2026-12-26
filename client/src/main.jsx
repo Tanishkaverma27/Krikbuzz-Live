@@ -1,3 +1,4 @@
+import {Players,Momentum} from './Extras.jsx'
 import '@fontsource-variable/inter'
 import '@fontsource-variable/space-grotesk'
 import {Header,Hero,Card,Timeline,Commentary} from './Match.jsx'
@@ -11,6 +12,13 @@ import './style.css'
 import {AccountProvider} from './Account.jsx'
 
 function App(){
+  const [compact,setCompact]=useState(()=>matchMedia('(max-width:800px)').matches)
+  useEffect(()=>{
+    const media=matchMedia('(max-width:800px)')
+    const resize=()=>setCompact(media.matches)
+    media.addEventListener('change',resize)
+    return ()=>media.removeEventListener('change',resize)
+  },[])
   const [page,setPage]=useState('Live')
   const [feed,setFeed]=useState(()=>{
     try{return JSON.parse(localStorage.getItem('lastGame'))||[]}catch{return []}
@@ -18,6 +26,12 @@ function App(){
   const go=next=>{setPage(next);window.scrollTo(0,0)}
   const [status,setStatus]=useState('Connecting')
   const [rows,setRows]=useState(null)
+  const [matchRows,setMatchRows]=useState(null)
+  const [viewers,setViewers]=useState(null)
+  function standings(data){
+    setRows(data.leaderboard)
+    setMatchRows(data.matchBoard)
+  }
   const [chat,setChat]=useState([])
   const [configured,setConfigured]=useState(false)
   const [summaries,setSummaries]=useState([])
@@ -51,13 +65,15 @@ function App(){
         if(ws!==active) return
         setStatus('Syncing')
         fetch('/api/matches/demo/leaderboard').then(r=>r.json()).then(data=>{
-          if(!updated && ws===active) setRows(data.leaderboard)
-        }).catch(()=>{if(!updated && ws===active)setRows(undefined)})
+          if(!updated && ws===active) standings(data)
+        }).catch(()=>{if(!updated && ws===active)standings({})})
       }
       ws.onmessage=({data})=>{
         if(ws!==active) return
         const ball=JSON.parse(data)
+        if(ball.type==='presence'){setViewers(ball.viewers);return}
         if(ball.type==='snapshot'){
+          setViewers(ball.viewers)
           setSummaries(ball.summaries||[])
           replaying=false
           setFeed(buffer.slice().reverse())
@@ -75,12 +91,17 @@ function App(){
           setChat(old=>[ball.message,...old.slice(0,49)])
           return
         }
+        if(ball.type==='insight'){
+          buffer=buffer.map(x=>x.seq===ball.seq?{...x,insight:ball.insight}:x)
+          if(!replaying)setFeed(buffer.slice().reverse())
+          return
+        }
         if(ball.type==='commentary'){
           buffer=buffer.map(b=>b.seq===ball.seq?{...b,commentary:ball.text,ai:ball.ai}:b)
           if(!replaying) setFeed(buffer.slice().reverse())
           return
         }
-        if(ball.type==='leaderboard'){updated=true;setRows(ball.leaderboard);return}
+        if(ball.type==='leaderboard'){updated=true;standings(ball);return}
         if(ball.type!=='ball'||ball.seq<=seq) return
         if(ball.seq!==seq+1) return ws.close()
         if(replaying && resume && ball.seq>resume){
@@ -117,7 +138,8 @@ function App(){
   return <AccountProvider rows={rows} live={status==='Live'}><main>
     <Header page={page} go={go}/>
     {!b ? <p className="p-8" role="status">{status} · Waiting for the first delivery…</p> : <>
-      <Hero feed={feed} status={status}/>
+      <Hero feed={feed} status={status} viewers={viewers}/>
+      {page==='Live'&&<Players feed={feed}/>}
       <div className={'layout '+(page==='Predict'?'predicting':'')}>
         <section className="primary min-w-0">
           {recap&&<div className="recap"><Sparkles/><div><b>While you were away</b><p>{recap}</p></div>
@@ -135,11 +157,12 @@ function App(){
           </section>}
           {page==='Scorecard'?<Card key={b.game} feed={feed}/>:<>
             {(page==='Live'||page==='Predict')&&<Timeline feed={feed}/>}
+            {compact&&page==='Live'&&<Momentum feed={feed}/>}
             {(page==='Fan chat'||page==='Ask AI')&&<Club feed={feed} live={status==='Live'} key={page} initial={page==='Fan chat'?'chat':'ask'} chat={chat} configured={configured}/>}
-            <Commentary feed={feed}/>
+            <Commentary key={b.game} feed={feed}/>
           </>}
         </section>
-        <Arena rows={rows} live={status==='Live'} next={b.next}/>
+        <Arena ball={b} matchRows={matchRows} rows={rows} live={status==='Live'} next={b.next}>{!compact&&page==='Live'&&<Momentum feed={feed}/>}</Arena>
       </div>
     </>}
   </main></AccountProvider>

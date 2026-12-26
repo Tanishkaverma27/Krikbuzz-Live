@@ -14,7 +14,7 @@ export function players(ball,prev){
 
 const refusal='I can only answer from this simulated match. Try “Who is playing?”, “What is the score?” or “Who is the top scorer?”'
 const patterns={
-  lastOver:/^(?:how many )?runs(?: were)?(?: scored| made)?(?: in)?(?: the)? (?:last|previous) over$|^(?:last|previous) over(?: runs| total)?$/,
+  lastOver:/^what happened (?:in|during) (?:the )?(?:last|previous) over$|^(?:how many )?runs(?: were)?(?: scored| made)?(?: in)?(?: the)? (?:last|previous) over$|^(?:last|previous) over(?: runs| total)?$/,
   mostSixes:/^who (?:has )?(?:hit|scored|has) (?:the )?most (?:sixes|6s)(?: in this match)?$/,
   mostWickets:/^(?:who|which bowler) (?:has )?(?:taken|took|has) (?:the )?most wickets(?: in this match)?$/,
   partnership:/^(?:what (?:is|s) )?(?:the )?(?:current )?partnership(?: score)?$/,

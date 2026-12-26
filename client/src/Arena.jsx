@@ -1,9 +1,12 @@
+import {countdown} from '../../shared/pulse.js'
 import {Target,Trophy} from 'lucide-react'
 import React,{useState} from 'react'
 
 import {useAccount,post} from './Account.jsx'
 
-export default function Arena({next,live,rows}){
+export default function Arena({next,live,rows:all,matchRows,ball,children}){
+  const [matchOnly,filter]=useState(false)
+  const rows=matchOnly?matchRows:all
   const {session,open,expire,profile,refresh}=useAccount()
   const [busy,setBusy]=useState(false)
   const [message,setMessage]=useState(null)
@@ -32,6 +35,7 @@ export default function Arena({next,live,rows}){
       {next ? <form key={round} onSubmit={submit}>
           <h2><Target/>Predict over {next.over}</h2>
           <p>Innings {next.innings} · How many runs?</p>
+          {live&&!locked&&<p className="countdown">{countdown(ball)}</p>}
           <fieldset className="flex gap-2 my-4" disabled={busy||locked||!live}>
             <legend className="sr-only">Runs in the next over</legend>
             {['0-5','6-10','11+'].map(b=><label className="choice" key={b}>
@@ -43,9 +47,14 @@ export default function Arena({next,live,rows}){
         </form>:<h2>Waiting for the next innings</h2>}
       {message&&message.windowId===round&&<p className="mt-3" role="alert">{message.text}</p>}
     </section>
+    {children}
     <section className="panel">
       <h2><Trophy/>Live leaderboard</h2>
-      <p aria-live="polite">{rows===null?'Loading standings…':!rows?'Standings unavailable':rows.length?'All demo games · Points':'Scores appear after a predicted over ends.'}</p>
+      <div className="period">
+        <button aria-pressed={matchOnly} onClick={()=>filter(true)}>This match</button>
+        <button aria-pressed={!matchOnly} onClick={()=>filter(false)}>All time</button>
+      </div>
+      <p aria-live="polite">{rows===null?'Loading standings…':!rows?'Standings unavailable':rows.length?(matchOnly?'Demo '+ball.game+' · Points':'All demo games · Points'):'Scores appear after a predicted over ends.'}</p>
       <ol>{rows?.map((row,i)=><li key={row.userId} className="flex justify-between gap-2 mt-3"><span className="truncate">{i+1}. {row.name}</span><b className="text-lime-300">{row.points}</b></li>)}</ol>
     </section>
   </aside>

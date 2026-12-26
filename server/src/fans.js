@@ -26,9 +26,10 @@ export function installFans(app,{history,users=[],picks=[],insert=async()=>{}},t
     return completed.has(id)
   }
   history.forEach((b,i)=>record(b,history[i-1]))
-  function board(){
+  function board(game){
     const scores=new Map()
     for(const pick of picks){
+      if(game!=null && pick.game!==game) continue
       if(!completed.has(key(pick))) continue
       const entry=scores.get(pick.userId)??{userId:pick.userId,name:pick.name,points:0}
       entry.points+=points(pick.bucket,totals.get(key(pick)))
@@ -78,7 +79,7 @@ export function installFans(app,{history,users=[],picks=[],insert=async()=>{}},t
     req.token=token
     next()
   }
-  app.post('/api/auth/logout',auth,(req,res)=>{sessions.delete(req.token);res.sendStatus(204)})
+  app.post('/api/auth/logout',auth,(req,res)=>{app.emit('fanLogout',req.user.id);sessions.delete(req.token);res.sendStatus(204)})
   const path='/api/matches/demo'
   app.get(path+'/me',auth,(req,res)=>{
     const own=picks.filter(p=>p.userId===req.user.id).map(p=>{
@@ -98,7 +99,11 @@ export function installFans(app,{history,users=[],picks=[],insert=async()=>{}},t
     await tick()
     res.json({ball:history.at(-1)})
   })
-  app.get(path+'/leaderboard',(_,res)=>res.json({leaderboard:board(),next:nextOver(history.at(-1))}))
+  function standings(){
+    const game=history.at(-1)?.game??1
+    return {game,leaderboard:board(),matchBoard:board(game)}
+  }
+  app.get(path+'/leaderboard',(_,res)=>res.json({...standings(),next:nextOver(history.at(-1))}))
   app.post(path+'/predictions',auth,async(req,res)=>{
     const {innings,over,bucket,game}=req.body??{}
     if(!buckets.includes(bucket)||![1,2].includes(innings)||!Number.isInteger(over)||over<1||over>20)
@@ -116,12 +121,12 @@ export function installFans(app,{history,users=[],picks=[],insert=async()=>{}},t
     try{
       await insert('predictions',pick)
       picks.push(pick)
-      if(completed.has(key(pick))) broadcast({type:'leaderboard',leaderboard:board()})
+      if(completed.has(key(pick))) broadcast({type:'leaderboard',...standings()})
       res.json({prediction:pick})
     }finally{pending.delete(id)}
   })
   function onBall(ball){
-    if(record(ball,history.at(-2))) broadcast({type:'leaderboard',leaderboard:board()})
+    if(record(ball,history.at(-2)) || (history.length>1 && history.at(-2).game!==ball.game)) broadcast({type:'leaderboard',...standings()})
   }
   return {auth,onBall}
 }

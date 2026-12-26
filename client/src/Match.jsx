@@ -1,3 +1,5 @@
+import {Alerts} from './Extras.jsx'
+import {Users} from 'lucide-react'
 import React,{useState} from 'react'
 import {Radio,ChartNoAxesColumn,Target,MessagesSquare,Sparkles,AudioLines} from 'lucide-react'
 import india from 'flag-icons/flags/4x3/in.svg'
@@ -22,7 +24,7 @@ function Team({team,score}){
     <b>{team}</b><span>{score?score.overs+' overs':'Yet to bat'}</span>
   </div>
 }
-export function Hero({feed,status}){
+export function Hero({feed,status,viewers}){
   const b=feed[0]
   const rival=b.team==='IND'?'AUS':'IND'
   const need=b.target-b.runs
@@ -30,7 +32,9 @@ export function Hero({feed,status}){
   const headline=b.innings===1?(b.ended?'India need '+(b.runs+1)+' to win':'Australia batting first'):
     !b.ended?'India need '+need+' from '+left+' balls':need<=0?'India win by '+(10-b.wickets)+' wickets':need===1?'Match tied':'Australia win by '+(need-1)+' runs'
   return <section className="hero" aria-label="Match score">
-    <div className="meta"><b className={status==='Live'?'on':''} role="status">{status}</b>T20 · Demo {b.game} · Innings {b.innings}</div>
+    <div className="meta"><b className={status==='Live'?'on':''} role="status">{status}</b>T20 · Demo {b.game} · Innings {b.innings}
+      <div className="watch">{status==='Live'&&viewers!=null&&<span title="Connected viewing sessions"><Users size={15}/>{viewers} watching</span>}
+        <Alerts key={b.game} game={b.game} live={status==='Live'&&!(b.innings===2&&b.ended)}/></div></div>
     <div className="duel"><Team team={b.team} score={b}/><Team team={rival} score={feed.find(x=>x.team===rival)}/></div>
     <h2>{headline}</h2>
     <div className="rates">Run rate <b>{b.runRate.toFixed(2)}</b>
@@ -50,14 +54,19 @@ export function Timeline({feed}){
     <div>{recent.map(x=><Ball b={x} key={x.seq}/>)}</div><small>{total} runs</small></section>
 }
 export function Commentary({feed}){
+  const [limit,setLimit]=useState(12)
   return <section className="panel lines"><h2><AudioLines/>Live commentary</h2>
-    <ol>{feed.slice(0,12).map(x=><li key={x.seq}>
+    <ol>{feed.slice(0,limit).map(x=><li key={x.seq}>
       <small>{x.outcome==='Wd'||x.outcome==='Nb'?x.overs: x.legal%6===0?(x.over-1)+'.6':x.overs}</small>
       <Ball b={x}/>
       <div><b>{x.commentary||x.batter+' · '+x.outcome}</b>
       <p>{bowler(x)} to {x.batter} · {x.team} {x.runs}/{x.wickets}{x.ai?' · AI':''}</p></div>
       <small>#{x.seq}</small>
-    </li>)}</ol></section>
+    </li>)}</ol>
+    {feed.length>12&&<div className="flex flex-wrap gap-3 mt-3">
+      {limit<feed.length&&<button className="prompt" onClick={()=>setLimit(n=>n+24)}>Show earlier balls ({feed.length-limit})</button>}
+      {limit>12&&<button className="prompt" onClick={()=>setLimit(12)}>Latest 12 only</button>}
+    </div>}</section>
 }
 export function Card({feed}){
   const [chosen,choose]=useState(null)

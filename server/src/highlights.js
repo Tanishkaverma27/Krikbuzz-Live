@@ -7,15 +7,16 @@ function parse(value){
 }
 
 // The model chooses a separate verified line for each delivery. Never display free-form numbers.
-export async function batchLines(balls,model){
+export async function batchLines(balls,model,analysis=[],select=()=>{}){
   const deliveries=balls.map(({seq,batter,outcome,team,runs,wickets,overs})=>({
     seq,batter,outcome,options:[
       ...lines[outcome].map(line=>batter+' · '+line),
       team+' '+runs+'/'+wickets+' after '+overs+' overs — '+batter+' · '+lines[outcome][1]
     ]
   }))
-  const result=parse(await model('Act as a cricket commentator. For each delivery choose the most engaging accurate commentary from its own options. Vary the wording. Return only a JSON object mapping each seq to its zero-based option index (0 to 3).',{deliveries}))
+  const result=parse(await model('Act as a cricket commentator. For each delivery choose the most engaging accurate commentary from its own options. Vary the wording. Return only a JSON object mapping each seq to its zero-based option index (0 to 3). If analysis is nonempty, include a key named insight with the index of the most informative supplied analysis (0 to 2).',{deliveries,analysis}))
   if(!result||Array.isArray(result)||typeof result!=='object') return []
+  if(Number.isInteger(result.insight)&&analysis[result.insight])select(analysis[result.insight])
   return deliveries.map(({seq,options})=>Number.isInteger(result[seq])?options[result[seq]]:undefined)
 }
 

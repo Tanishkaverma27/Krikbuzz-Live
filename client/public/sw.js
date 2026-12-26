@@ -22,3 +22,16 @@ self.addEventListener('fetch',event=>{
     }catch{return (await cache.match(u.pathname))||Response.error()}
   })())
 })
+
+self.addEventListener('push',event=>{
+  const {title,body,seq}=event.data.json()
+  event.waitUntil(self.registration.showNotification(title,{body,tag:'wicket-'+seq,icon:'/mark.svg'}))
+})
+self.addEventListener('notificationclick',event=>{
+  event.notification.close()
+  event.waitUntil((async()=>{
+    const tabs=await self.clients.matchAll({type:'window',includeUncontrolled:true})
+    const match=tabs.find(tab=>new URL(tab.url).origin===self.location.origin)
+    return match?match.focus():self.clients.openWindow('/')
+  })())
+})

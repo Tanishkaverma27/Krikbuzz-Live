@@ -1,3 +1,4 @@
+import {pulse} from '../../shared/pulse.js'
 import {reactionFor} from '../../shared/reactions.js'
 import {batchLines,recap} from './highlights.js'
 import {randomUUID} from 'node:crypto'
@@ -40,7 +41,13 @@ export function social(app,store,broadcast,auth,model){
       if(line.ai) await publish(batch[0],line.text)
       return
     }
-    const texts=await batchLines(batch,background)
+    const last=batch.at(-1)
+    const form=pulse(history)
+    const options=last.ended||!form.legal?[]:form.options
+    const texts=await batchLines(batch,background,options,insight=>{
+      last.insight=insight
+      broadcast({type:'insight',seq:last.seq,insight})
+    })
     await Promise.all(batch.map((ball,i)=>publish(ball,texts[i])))
   }
   async function finish(ball){
@@ -123,12 +130,12 @@ export function social(app,store,broadcast,auth,model){
     res.json(await answer(history,question,guarded))
   })
   return {
-    snapshot(socket){
+    snapshot(socket,viewers){
       const summaries=[]
       for(let i=history.length-1;i>=0&&summaries.length<2;i--){
         if(history[i].summary) summaries.unshift(history[i].summary)
       }
-      socket.send(JSON.stringify({type:'snapshot',summaries,messages:chat.slice(-50),configured:Boolean(model),seq:history.length}))
+      socket.send(JSON.stringify({type:'snapshot',viewers,summaries,messages:chat.slice(-50),configured:Boolean(model),seq:history.length}))
     },
     async annotate(ball){
       if(ball.ended) void finish(ball).catch(()=>console.warn('Summary unavailable'))

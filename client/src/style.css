@@ -140,3 +140,34 @@ body:has(dialog[open]){overflow:hidden}
   .account>button span{display:none}
 }
 @media(max-width:360px){.top h1 img{display:none}}
+
+.watch,.watch span,.watch button,.period{display:flex;align-items:center;gap:8px}
+.watch{margin-left:auto;gap:18px}
+.watch button{border:1px solid #ffffff52;border-radius:20px;padding:7px 12px;background:#071326ce;color:#f3f6ff}
+.watch button[aria-pressed=true]{border-color:#c8ff45;color:#c8ff45}
+.alertBox{position:relative}
+.alertBox span{position:absolute;right:0;top:100%;background:#162234;border:1px solid #405370;border-radius:12px;padding:12px;width:min(245px,76vw);font-size:13px}
+.crease{display:grid;grid-template-columns:repeat(3,1fr);background:#101b2b;border:1px solid #273549;border-radius:16px;padding:16px 0;margin-top:14px}
+.crease div{display:flex;align-items:baseline;flex-wrap:wrap;gap:4px 12px;padding:0 clamp(12px,2vw,26px)}
+.crease div+div{border-left:1px solid #304058}
+.crease small{width:100%;font-size:11px;letter-spacing:1.1px;text-transform:uppercase;color:#aebdd4;font-weight:650}
+.crease div:first-child small,.crease b{color:#c8ff45}
+.crease strong{font-size:17px}
+.crease span{font-size:13px;color:#b5c7de}
+.panel .countdown{margin-top:6px;color:#88d7ff;font-size:13px}
+.period{padding:4px;background:#060e1a;border-radius:10px;margin:14px 0}
+.period button{flex:1;padding:7px;border-radius:7px;font-size:14px;color:#bbcce2}
+.period button[aria-pressed=true]{background:#223550;color:#fff;font-weight:700}
+.meter{background:#7dd3fc;height:7px;border-radius:12px;overflow:hidden;margin:8px 0 14px}
+.meter div{height:100%;background:#c8ff45;border-right:3px solid #101b2b}
+.momentum details,.momentum p{font-size:13px;margin-top:5px}
+.momentum summary{cursor:pointer;color:#b3c8e3;margin-top:12px}
+.momentum .insight{padding-left:10px;border-left:2px solid #7dd3fc;margin-top:12px}
+@media(max-width:800px){
+  .watch{width:100%;justify-content:space-between;gap:5px}
+  .crease div{flex-direction:column;gap:3px;padding:0 8px}
+  .crease strong,.crease span{font-size:12px;overflow-wrap:anywhere;max-width:100%}
+  .crease b{display:block}
+  .crease small{font-size:10px;letter-spacing:.3px}
+  .crease{padding:11px 0;grid-template-columns:repeat(3,minmax(0,1fr))}
+}

@@ -1,3 +1,4 @@
+import {Voice} from './Extras.jsx'
 import {reactions} from '../../shared/reactions.js'
 import {matchFact} from '../../shared/facts.js'
 import React,{useState} from 'react'
@@ -58,6 +59,7 @@ export default function Club({chat,configured,initial,feed,live}){
       <p className="w-full">Quick reactions · During AI limits, simple greetings like “hii” send as “Hi!”.</p>
       {reactions.map(label=><button key={label} className="prompt" disabled={busy||!live} onClick={()=>send(label,true)}>{label}</button>)}
     </div>}
+    {ask&&<Voice fill={setQuestion} disabled={busy}/>}
     <form className="flex gap-2 items-end" onSubmit={e=>{e.preventDefault();send(ask?question:text)}}>
       <input className="min-w-0" aria-label={ask?'Match question':'Chat message'} required maxLength={ask?240:300}
         placeholder={ask?'Ask about this game':'Share a message'} value={ask?question:text}
