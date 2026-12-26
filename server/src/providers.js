@@ -4,7 +4,8 @@ function client(url,key,model,groq,request){
   const liquid=model==='liquid/lfm-3-1.7b:free'
   return async (instruction,data)=>{
     // Keep the small fallback's task positional. Render all facts on the server.
-    if(liquid && Array.isArray(data.deliveries)){
+    const liquidBatch=liquid && Array.isArray(data.deliveries)
+    if(liquidBatch){
       const {deliveries,analysis}=data
       const outcomes=deliveries.map(d=>d.outcome)
       instruction='Choose cricket commentary styles in ball order. 0=brief, 1=descriptive, 2=emphatic, 3=score update. Return only a JSON array. Give one integer for each of the '+outcomes.length+' balls.'
@@ -16,6 +17,7 @@ function client(url,key,model,groq,request){
     }
     const options=groq
       ? {max_completion_tokens:512,reasoning_effort:'low',include_reasoning:false}
+      : liquidBatch?{max_tokens:4096,reasoning:{effort:'minimal'}}
       : liquid?{max_tokens:2048}
       : {max_tokens:model.startsWith('gemini-')||model==='openrouter/free'||model.endsWith(':free')?512:80}
     const response=await request(url,{
@@ -38,7 +40,12 @@ function client(url,key,model,groq,request){
         /per.?day|daily|free_model_daily_requests/i.test(detail)?'daily quota':/per.?minute/i.test(detail)?'minute limit':''
       throw Object.assign(Error('Provider HTTP '+status),{status,retryMs,limit})
     }
-    if(choice?.finish_reason==='length') throw Object.assign(Error('Output limit reached'),{code:'TRUNCATED'})
+    if(choice?.finish_reason==='length'){
+      const usage=body?.usage
+      const count=n=>Number.isSafeInteger(n)&&n>=0?n:undefined
+      throw Object.assign(Error('Output limit reached'),{code:'TRUNCATED',
+        tokens:count(usage?.completion_tokens),reasoningTokens:count(usage?.completion_tokens_details?.reasoning_tokens)})
+    }
     if(choice?.finish_reason==='error') throw Object.assign(Error('Generation failed'),{status:502})
     const content=choice?.message?.content
     if(typeof content!=='string'||!content.trim()) throw Object.assign(Error('Empty provider response'),{code:'EMPTY_RESPONSE'})
@@ -53,7 +60,11 @@ export function failureLabel(e){
   }
   if(Number.isInteger(e.status))return 'HTTP '+e.status
   if(e.name==='TimeoutError')return 'request timed out'
-  if(e.code==='TRUNCATED')return 'output token limit reached'
+  if(e.code==='TRUNCATED'){
+    const detail=e.tokens===undefined?'':' ('+e.tokens+' completion tokens'+
+      (e.reasoningTokens===undefined?'':', '+e.reasoningTokens+' reasoning')+')'
+    return 'output token limit reached'+detail
+  }
   if(e.code==='EMPTY_RESPONSE')return 'empty or invalid response'
   return 'connection or provider error'
 }

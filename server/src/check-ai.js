@@ -9,7 +9,10 @@ async function check(){
   const quick=process.argv.includes('--quick')
   const batch=process.argv.includes('--batch')
   if(batch&&quick)throw Error('Choose either --quick or --batch')
-  const env=onlyRouter?{OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_FALLBACK_MODEL}:process.env
+  const fallback=process.argv.includes('--fallback')
+  if(fallback&&(!OPENROUTER_API_KEY?.trim()||!OPENROUTER_FALLBACK_MODEL?.trim().endsWith(':free')))
+    throw Error('Set an OpenRouter key and a :free fallback model before testing the fallback.')
+  const env=fallback?{OPENROUTER_API_KEY,OPENROUTER_MODEL:OPENROUTER_FALLBACK_MODEL}:onlyRouter?{OPENROUTER_API_KEY,OPENROUTER_MODEL,OPENROUTER_FALLBACK_MODEL}:process.env
   const call=provider(env,fetch,(name,status)=>console.log('  '+name+' · '+status))
   if(!call&&onlyRouter) throw Error('Set OPENROUTER_API_KEY and OPENROUTER_MODEL in .env.')
   if(!call) throw Error('Configure LLM_URL, LLM_MODEL and LLM_API_KEY or GROQ_API_KEY or the OpenRouter key and model in .env.')

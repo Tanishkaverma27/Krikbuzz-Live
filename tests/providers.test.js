@@ -201,3 +201,21 @@ test('malformed positional replies cannot shift or invent ball commentary',async
     assert.deepEqual(await batchLines(balls,async()=>reply),[])
   }
 })
+
+test('Liquid batch requests constrain reasoning and report only safe counts for truncated replies',async()=>{
+  const model=provider({OPENROUTER_API_KEY:'mock',OPENROUTER_MODEL:'liquid/lfm-3-1.7b:free'},async(_,opts)=>{
+    const body=JSON.parse(opts.body)
+    if(!JSON.parse(body.messages[1].content).outcomes){
+      assert.equal(body.reasoning,undefined)
+      assert.equal(body.max_tokens,2048)
+      return success('BLOCK')
+    }
+    assert.equal(body.reasoning.effort,'minimal')
+    assert.equal(body.max_tokens,4096)
+    return Response.json({usage:{completion_tokens:4096,completion_tokens_details:{reasoning_tokens:4080}},
+      choices:[{finish_reason:'length',message:{content:'private text'}}]})
+  })
+  assert.equal(await moderate(model,'test'),'BLOCK')
+  await assert.rejects(model('batch',{deliveries:[{outcome:4},{outcome:1}]}),e=>
+    e.code==='TRUNCATED'&&e.diagnostic.includes('4096 completion tokens, 4080 reasoning')&&!e.diagnostic.includes('private'))
+})
